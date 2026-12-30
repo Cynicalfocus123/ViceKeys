@@ -1,0 +1,63 @@
+VICEKEYS
+A keybind system for GTA 6 on PC, for the latest Darner build (v2026.12.28.01).
+Other builds will be coming soon. Single player only.
+
+So far it has one action, look behind on foot. More actions are coming.
+
+
+YOU NEED
+- Darner v2026.12.28.01
+- ViceHook 0.37.0 (ViceHook.dll in Darner's mods folder)
+
+
+WHERE IT GOES
+Darner loads mods from its own mods folder, not from the folder with the game's files:
+
+    %LOCALAPPDATA%\darner\mods
+
+Paste that line into the address bar of File Explorer and press Enter. You should see ViceHook.dll there.
+The "plugins" folder is not read by Darner.
+
+
+INSTALL, THE EASY WAY
+1. Close the game.
+2. Right-click the ZIP, choose "Extract All", and open the new folder. Don't run it from inside the ZIP.
+3. Double-click Install.bat. It puts ViceKeys.dll in the right folder and takes truekeys out if you have it.
+   Nothing is deleted: truekeys is kept in %LOCALAPPDATA%\darner\truekeys-removed.
+4. Double-click Play.bat to start the game.
+
+
+INSTALL BY HAND
+1. Close the game.
+2. Open %LOCALAPPDATA%\darner\mods (see above).
+3. Copy ViceKeys.dll into that folder, next to ViceHook.dll. Keep the name ViceKeys.dll.
+4. If truekeys.dll is in that folder, move it somewhere else. Two key systems must not run at once.
+5. Start the game, press F1, set "Keyboard and mouse controls" to "Darner", and restart the game.
+
+
+USE
+-                 opens and closes the window (the minus key, right of 0)
+Move              drag a colored key onto another key
+Push              click the key, click "Press new key", then press a key or mouse button, or turn the wheel
+Set               click an empty key and pick the action
+Delete            click the key and click "Delete", or drag it to "Drop here to delete"
+Undo              takes back the last change
+Changes are saved at once and work right away.
+
+
+CHECK THE FILE
+In PowerShell, in this folder:   (Get-FileHash ViceKeys.dll).Hash
+It must be the same as in SHA256SUMS.txt and on the GitHub page. Capital and small letters don't matter.
+
+
+IF IT DOESN'T OPEN
+Look at %LOCALAPPDATA%\darner\mods\ViceKeys\vicekeys.log.
+
+
+REMOVE
+Close the game and double-click Uninstall.bat, or delete ViceKeys.dll from the mods folder.
+To have truekeys again, double-click Bring-back-truekeys.bat.
+
+
+LICENSE
+GPL-3.0, see LICENSE.txt. Source: https://github.com/Cynicalfocus123/ViceKeys

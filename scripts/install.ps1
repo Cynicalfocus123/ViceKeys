@@ -1,7 +1,9 @@
 # Puts ViceKeys.dll into Darner's mods folder and takes truekeys out.
 param([string]$Darner = "$env:LOCALAPPDATA\darner")
 . (Join-Path $PSScriptRoot 'common.ps1')
-$dll = Join-Path $PSScriptRoot '..\dist\ViceKeys.dll'; $old = Join-Path $game 'bindings.ini'; $mine = Join-Path $mods 'ViceKeys'
+$dll = Join-Path $PSScriptRoot '..\ViceKeys.dll'   # in the ZIP; in the source folder it is in dist
+if (-not (Test-Path -LiteralPath $dll)) { $dll = Join-Path $PSScriptRoot '..\dist\ViceKeys.dll' }
+ $old = Join-Path $game 'bindings.ini'; $mine = Join-Path $mods 'ViceKeys'
 foreach ($f in $dll, (Join-Path $mods 'ViceHook.dll')) { if (-not (Test-Path -LiteralPath $f)) { Write-Host "Missing: $f"; exit 1 } }
 $sums = Get-Content -LiteralPath (Join-Path (Split-Path $dll) 'SHA256SUMS.txt')
 $hash = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash
@@ -16,4 +18,4 @@ if ((Test-Path -LiteralPath $keys) -and (Test-Path -LiteralPath $old) -and -not 
     Write-Host "Darner's own keys are filled in from $old"
 }
 Copy-Item -LiteralPath $dll -Destination (Join-Path $mods 'ViceKeys.dll') -Force
-Write-Host 'ViceKeys is in. Start the game with scripts\play.ps1.'
+Write-Host 'ViceKeys is in. Start the game with Play.bat (scripts\play.ps1).'
