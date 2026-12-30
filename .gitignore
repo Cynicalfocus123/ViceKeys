@@ -1,0 +1,6 @@
+# the older mod this one grew out of, kept on this PC only
+/darner keybind mod/
+/build/
+*.obj
+*.pdb
+*.lib
