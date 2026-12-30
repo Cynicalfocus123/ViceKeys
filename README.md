@@ -1,65 +1,41 @@
 # ViceKeys
 
 **ViceKeys is a keybind system for GTA 6 on PC, made for the latest Darner build (v2026.12.28.01). Other builds will be coming
-soon.** Move, set and delete keys in a window inside the game, on any keyboard key or mouse button. Single player only. It doesn't
-need truekeys.
+soon.** It plays your keyboard and mouse, and shows every key in a window inside the game, where you can change it. Single player
+only. It doesn't need truekeys.
 
 **[Download ViceKeys.zip](https://github.com/Cynicalfocus123/ViceKeys/raw/main/dist/ViceKeys.zip)**
 
-**Status: early.** The key window works with one action so far: look behind, on foot. It isn't tested in the real game yet.
-The other actions come once that works there.
+- Every state: on foot, aiming, no gun, weapon wheel, car, motorbike, bicycle, boat, helicopter, plane, passenger, menus, map
+- Drag a key to move it, press a new key, set an action, delete, undo, and swap when a key is in use
+- Search across every key and action, in every tab, also with a Thai keyboard
+- Presets, backups, three color themes, and your own `.ini` files
 
 ## Install
 
-You need Darner v2026.12.28.01 and ViceHook 0.37.0.
+You need ViceHook 0.37.0 or newer in your emulator's mods folder.
 
 1. Close the game.
 2. Download `ViceKeys.zip`, right-click it, choose **Extract All**, and open the new folder.
-3. Double-click `Install.bat`. It puts `ViceKeys.dll` in the right folder and takes truekeys out if you have it. Nothing is deleted:
-   truekeys is kept in `%LOCALAPPDATA%\darner\truekeys-removed`.
-4. Double-click `Play.bat` to start the game. It keeps Darner's built-in TrueKeys off for that start. Darner's own controls do
-   everything ViceKeys doesn't do yet.
+3. Double-click `Install.bat`. It looks for your emulators and opens a window. Pick yours and click **Install**.
+4. Start the game the way you always do. Press **-** (right of 0) in the world to open the keys.
 
-### By hand
+If you have truekeys, it is taken out and kept in a backup. **Put truekeys back** in the window returns it.
 
-Darner loads mods from its own mods folder, not from the folder with the game's files:
+By hand: copy `ViceKeys.dll` to `%LOCALAPPDATA%\darner\mods`, next to `ViceHook.dll`. For the other emulators, put it next to their
+`ViceHook.dll` as `ViceKeys.asi`. Darner doesn't read the `plugins` folder.
 
+## Your own .ini file
+
+**Import**, then **Export my keys to edit**, saves your keys in `Documents\ViceKeys`, with `Keys and actions.txt`, a list of every key and
+action. Change the file, then **Import** it: your keys follow it right away, and lines with a mistake are shown. A few lines are enough:
+
+```ini
+[foot]
+Y = JUMP
 ```
-%LOCALAPPDATA%\darner\mods
-```
 
-1. Close the game. Paste that line into the address bar of File Explorer and press Enter. `ViceHook.dll` should be there.
-2. Copy `ViceKeys.dll` from the ZIP into that folder, next to `ViceHook.dll`. Keep the name.
-3. If `truekeys.dll` is there, move it somewhere else. Two key systems must not run at once.
-4. Start the game, press F1, set **Keyboard and mouse controls** to **Darner**, and restart the game.
-
-The `plugins` folder is not read by Darner.
-
-## Use
-
-Press **-** in the game to open the window. The game gets no keys or clicks while it is open.
-
-| | |
-|---|---|
-| Move | drag a colored key onto another key |
-| Push | click the key, **Press new key**, then press any key, mouse button or turn the wheel |
-| Set | click an empty key and pick the action, or drag the action from "Without a key" |
-| Delete | **Delete**, the Delete key, or drag the key to "Drop here to delete" |
-| Undo | takes back each change since the last start |
-
-A change is saved at once and works right away. If the new key is in use, ViceKeys offers to swap the two. An action you delete
-stays listed under "Without a key". Esc can't be used, and neither can the key that opens the window.
-
-Settings are in `mods\ViceKeys\vicekeys.ini`, with a copy from before each change in `backups` (the newest 60).
-`open_key` there changes the key for the window. It can't be J, Esc or a mouse button.
-The log is `mods\ViceKeys\vicekeys.log`.
-
-The Fn key can't be used: laptops don't tell Windows about it. Keys that other programs use are shown dimmed.
-
-## Uninstall
-
-Close the game and double-click `Uninstall.bat`, or delete `ViceKeys.dll` from the mods folder.
-To have truekeys again, double-click `Bring-back-truekeys.bat`.
+Everything ViceKeys keeps is in `mods\ViceKeys`: `vicekeys.ini`, `presets`, `backups` and `vicekeys.log`.
 
 ## Check your download
 
@@ -67,27 +43,32 @@ These are the SHA-256 checksums of the files in `dist`, also in `dist/SHA256SUMS
 
 <!-- sha256 -->
 ```
-48faf6bf60f3c3ae46742ddb7d9915613f826ebee0d514d9f5d2c5089672bc4b *ViceKeys.dll
-00a5e7229cc2a7eedc45e846c83660e76da2f8b06ebcb84820aa69a77b63a91e *ViceKeys.zip
+fd2f9f02736921d17b80947264da0b5c1f697addc0bbc48d0881f3728fc8f7eb *ViceKeys.dll
+dc1770a73666ca09aac6bbff56c765df77e625c12ef39b5483784fce431b59d8 *ViceKeys.zip
 ```
 <!-- /sha256 -->
 
-In PowerShell, in the folder with the DLL: `(Get-FileHash ViceKeys.dll -Algorithm SHA256).Hash`. Capital and small letters don't
-matter. If the rest differs, it isn't this file: don't use it.
+In PowerShell: `(Get-FileHash ViceKeys.zip).Hash`. Capital and small letters don't matter. If the rest differs, don't use the file.
 
-## Build
+## Not working yet
 
-`pip install ziglang`, then `./build.sh` (Git Bash). The results are `dist/ViceKeys.dll` and `dist/ViceKeys.zip`, with new checksums.
-`test/tests.cpp` tries every key and the window, `test/fake_vicehook.cpp` and `test/fake_game.cpp` run the DLL without the game.
+- The radio menu and radio station keys, and the trigger pressure meter
+- Weapon slots 1 to 9 and the wheel are a first try. The weapon wheel (Tab) is the safe way
+- In menus, the map, the phone and shops, the emulator's own keys play. In Darner they follow the Menus tab
 
 ## Tested
 
 | Where | What |
 |---|---|
-| On the desktop | every key place in English (US) and Thai, 140 keys and buttons bound by pressing them, move, swap, set, delete, undo, the settings file, and the DLL in a stand-in for the game |
-| In the real game | nothing yet |
+| On the desktop | 1,226 checks: every key in English (US) and Thai, what each state sends, the window used with mouse and keyboard, own `.ini` files. The DLL in a stand-in for the game, and the installer on made-up folders |
+| In the real game (Darner) | An early version loaded without truekeys and its window opened. Whether the game takes the actions is not tested yet |
+| larp, VODKA and others | Not tested in the game |
+
+## Build
+
+`pip install ziglang`, then `./build.sh` (Git Bash). It makes `dist/ViceKeys.dll`, `dist/ViceKeys.zip` and their checksums.
 
 ## License
 
-GPL-3.0, see `LICENSE`. The key names, and the way the second method finds and writes an action, follow
-[truekeys](https://github.com/FiveNine/truekeys) (GPL-3.0). No truekeys file is needed or used.
+GPL-3.0, see `LICENSE`. The key layout format and editor, the action list, and the second way of sending an action come from
+[truekeys](https://github.com/FiveNine/truekeys) (GPL-3.0). No truekeys file is needed.

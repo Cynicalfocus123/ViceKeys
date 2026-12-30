@@ -1,125 +1,98 @@
-// Desktop tests: every key, the settings file, and the window used with mouse and keyboard. GPL-3.0.
-// tests.exe FOLDER: writes its files and pictures of the window (svg) there.
-#include <windows.h>
-#include <cmath>
-#include <cstdio>
-#include <fstream>
-#include <iostream>
-#include <sstream>
-#include "../src/window.hpp"
+// Desktop tests: every key, the layout, what the engine sends, and the window used with mouse and keyboard. GPL-3.0.
+#include "hand.hpp"
+#include "../src/engine.hpp"
 namespace fs = std::filesystem;
 static int bad, good;
 #define CHECK(x) ((x) ? void(good++) : void((bad++, printf("FAILED line %d: %s\n", __LINE__, #x))))
-static std::string slurp(const fs::path& p) { std::ifstream f(p, std::ios::binary); std::ostringstream o; o << f.rdbuf(); return o.str(); }
+static std::string slurp(const fs::path& p) { std::string s; Store::read(p, s); return s; }
+static void put(const fs::path& p, const std::string& t) { std::ofstream(p, std::ios::binary) << t; }
 
 static void everyKey() {
     std::set<std::string> names; std::set<int> vks;
-    for (auto& k : keys::TABLE) { CHECK(names.insert(k.name).second); CHECK(keys::canonical(k.name) == k.name); CHECK(!keys::label(k.name).empty()); if (k.vk && std::string(k.name) != "NumEnter") CHECK(vks.insert(k.vk).second); }
-    for (auto& k : keys::TABLE) if (k.vk && std::string(k.name) != "NumEnter") CHECK(keys::identify(k.vk, 0, false) == k.name);
-    // each place on the keyboard, in every language installed here: always a key, and no two places the same
-    HKL list[32]; int n = GetKeyboardLayoutList(32, list); int places = 0;
-    for (int l = 0; l < n; l++) {
-        std::map<std::string, int> at; int count = 0;
-        for (int ext = 0; ext < 2; ext++) for (int sc = 1; sc < 0x80; sc++) {
-            const int vk = int(MapVirtualKeyExW(UINT(sc | (ext ? 0xE000 : 0)), MAPVK_VSC_TO_VK_EX, list[l])); if (!vk || vk == 0xFF) continue;
-            if (ext && (sc == 0x2A || sc == 0x36)) continue;   // the made-up Shift around Print Screen, no key
-            const std::string k = keys::identify(vk, sc, ext); count++;
-            CHECK(!k.empty()); CHECK(keys::canonical(k) == k);
-            if (at.count(k) && !(k == "PrintScreen" || k == "Pause" || k == "NumLock")) printf("  language %08zX: %s is at %X and %X\n", size_t(list[l]) & 0xFFFFFFFF, k.c_str(), at[k], sc | ext << 8);
-            at[k] = sc | ext << 8;
-        }
-        places += count;
-        for (auto* k : {"A", "Q", "Z", "1", "0", "Enter", "NumEnter", "Num7", "NumDecimal", "Home", "Delete", "LShift", "RShift", "LCtrl", "RCtrl", "LAlt", "RAlt", "Grave", "Minus", "Semicolon"}) if (!at.count(k)) printf("  language %08zX has no %s\n", size_t(list[l]) & 0xFFFFFFFF, k);
-        printf("language %08zX: %d places on the keyboard\n", size_t(list[l]) & 0xFFFFFFFF, count);
-    }
-    CHECK(places > 80);
-    // the number pad with NumLock off, and the arrow keys beside it
-    CHECK(keys::identify(VK_HOME, 0x47, false) == "Num7"); CHECK(keys::identify(VK_HOME, 0x47, true) == "Home"); CHECK(keys::identify(VK_CLEAR, 0x4C, false) == "Num5");
-    CHECK(keys::identify(VK_DELETE, 0x53, false) == "NumDecimal"); CHECK(keys::identify(VK_RETURN, 0x1C, true) == "NumEnter"); CHECK(keys::identify(VK_RETURN, 0x1C, false) == "Enter");
-    CHECK(keys::identify(VK_SHIFT, 0x36, false) == "RShift"); CHECK(keys::identify(VK_MENU, 0x38, true) == "RAlt"); CHECK(keys::identify(VK_SHIFT, 0, false).empty());
-    CHECK(keys::identify(VK_PROCESSKEY, 0x1E, false) == "A"); CHECK(keys::identify(0xFF, 0x70, false) == "SC70"); CHECK(keys::canonical("sce01f") == "SCE01F"); CHECK(keys::canonical("Nope").empty()); CHECK(keys::identify(0xC3, 0, false).empty());
+    for (auto& k : keys::TABLE) { CHECK(names.insert(k.name).second); CHECK(core::canonKey(k.name) == k.name); CHECK(!core::keyLabel(k.name).empty()); if (k.vk && std::string(k.name) != "NumEnter") CHECK(vks.insert(k.vk).second), CHECK(keys::identify(k.vk, 0, false) == k.name); }
+    HKL list[32]; const int n = GetKeyboardLayoutList(32, list);
+    for (int l = 0; l < n; l++) { int count = 0; for (int ext = 0; ext < 2; ext++) for (int sc = 1; sc < 0x80; sc++) { const int vk = int(MapVirtualKeyExW(UINT(sc | (ext ? 0xE000 : 0)), MAPVK_VSC_TO_VK_EX, list[l])); if (!vk || vk == 0xFF || (ext && (sc == 0x2A || sc == 0x36))) continue; count++; CHECK(!core::canonKey(keys::identify(vk, sc, ext)).empty()); } printf("language %04zX: %d places on the keyboard\n", size_t(list[l]) & 0xFFFF, count); }
+    CHECK(keys::identify(VK_HOME, 0x47, false) == "Num7"); CHECK(keys::identify(VK_HOME, 0x47, true) == "Home"); CHECK(keys::identify(VK_RETURN, 0x1C, true) == "NumEnter");
 }
-struct Hand {   // a player: a keyboard and a mouse
-    keys::Tracker t; std::set<int> down; uint64_t now = 1000; int wheel = 0; Pointer p; Window win; Canvas c; std::ostringstream* svg = nullptr;
-    static constexpr float SW = 1920, SH = 1200;
-    Hand(Settings& s) {
-        t.polled = [this](int vk) { return down.count(vk) != 0; }; win.set = &s;
-        auto rgb = [](uint32_t c) { char b[48]; snprintf(b, sizeof b, "#%06X\" %s-opacity=\"%.2f", c >> 8, "fill", (c & 255) / 255.0); return std::string(b); };
-        c.box = [=, this](float x, float y, float w, float h, uint32_t k, float r, float line) { if (!svg) return; char b[400]; char col[8]; snprintf(col, 8, "%06X", k >> 8);
-            snprintf(b, sizeof b, line > 0 ? "<rect x='%.1f' y='%.1f' width='%.1f' height='%.1f' rx='%.1f' fill='none' stroke='#%s' stroke-opacity='%.2f' stroke-width='%.1f'/>\n" : "<rect x='%.1f' y='%.1f' width='%.1f' height='%.1f' rx='%.1f' fill='#%s' fill-opacity='%.2f'/>\n", x * SW, y * SH, w * SW, h * SH, r * SH, col, (k & 255) / 255.0, line * SH); *svg << b; };
-        c.text = [=, this](const char* s, float x, float y, float size, uint32_t k, int al, int f) { if (!svg) return; std::string e; for (const char* q = s; *q; q++) e += *q == '<' ? "&lt;" : *q == '&' ? "&amp;" : std::string(1, *q); char b[900];
-            snprintf(b, sizeof b, "<text x='%.1f' y='%.1f' font-size='%.1f' font-family='%s' font-weight='600' text-anchor='%s' fill='#%06X'>%s</text>\n", x * SW, (y + size) * SH, size * SH, f ? "Bahnschrift, sans-serif" : "Segoe UI, sans-serif", al == 1 ? "middle" : al ? "end" : "start", k >> 8, e.c_str()); *svg << b; };
-        c.width = [](const char* s, float size, int) { size_t n = 0; for (; *s; s++) n += (*s & 0xC0) != 0x80; return n * size * 0.54f * SH / SW; };
-        (void)rgb;
-    }
-    void frame(int n = 1) { while (n--) { now += 16; t.frame(now, wheel, true); if (win.isOpen) win.frame(c, p, t, now, SW, SH); } }
-    void key(int vk, int sc, bool ext = false) { t.message(vk, sc, ext, false, now); down.insert(vk); frame(3); t.message(vk, sc, ext, true, now); down.erase(vk); frame(6); }
-    void mouse(int vk) { down.insert(vk); if (vk == VK_LBUTTON) p.held = true; frame(3); down.erase(vk); if (vk == VK_LBUTTON) p.held = false; frame(6); }
-    void to(const char* k) { CHECK(Window::place(k, SW, SH, p.x, p.y)); }
-    void at(float x, float y) { const float u = std::min(SW / 1240, SH / 640) * 0.9f; p.x = ((SW - 1240 * u) / 2 + x * u) / SW; p.y = ((SH - 640 * u) / 2 + y * u) / SH; }
-    void click(float x, float y) { at(x, y); mouse(VK_LBUTTON); }
-    void drag(const char* a, const char* b) { to(a); frame(); down.insert(VK_LBUTTON); p.held = true; frame(2); p.x += 0.02f; frame(); if (b) to(b); frame(2); }
-    void drop() { down.erase(VK_LBUTTON); p.held = false; frame(3); }
-    void picture(const fs::path& f) { std::ostringstream o; o << "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1920 1200'><rect width='1920' height='1200' fill='#3d5a52'/>\n"; svg = &o; frame(); svg = nullptr; o << "</svg>"; std::ofstream(f, std::ios::binary) << o.str(); }
-    void open() { p.held = false; t.take(); win.open(p); frame(2); }
-};
-constexpr float DY = 84 + 290 + 56 + 34 + 18;   // the middle of the buttons for the picked key
+struct Play { Engine e; std::set<std::string> down; Engine::Now at; uint64_t now = 1000;
+    Play(const core::Doc& d = Store::original()) { e.load(core::Model(d)); }
+    Engine::Out go(int ms = 16) { Engine::Out o; for (int i = 0; i < ms; i += 16) o = e.step(down, at, now += 16); return o; }
+    float has(const char* a) { auto o = go(); auto i = o.actions.find(a); return i == o.actions.end() ? 0 : i->second; }
+    float with(const char* state, std::set<std::string> k, const char* a, bool gun = true) { down.clear(); go(8000); at = {state, gun}; go(); down = k; go(); go(); const float v = has(a); down.clear(); go(8000); return v; } };
+static void theEngine() {
+    Play p; const auto& w = [&](const char* s, std::set<std::string> k, const char* a, bool gun = true) { return p.with(s, k, a, gun); };
+    CHECK(w("foot", {"W"}, "MOVE_UD") == -1); CHECK(w("foot", {"S"}, "MOVE_UD") == 1); CHECK(w("foot", {"W", "S"}, "MOVE_UD") == 0); CHECK(w("foot", {"A"}, "MOVE_LR") == -1); CHECK(w("foot", {"W", "LShift"}, "SPRINT") == 1);
+    CHECK(w("foot", {"Space"}, "JUMP") == 1); CHECK(w("foot", {"C"}, "DUCK") == 1); CHECK(w("foot", {"F"}, "ENTER") == 1); CHECK(w("foot", {"Mouse1"}, "ATTACK") == 1); CHECK(w("foot", {"Mouse2"}, "AIM") == 1); CHECK(w("foot", {"M"}, "MAP") == 1); CHECK(w("foot", {"N"}, "PHONE") == 1);
+    // look behind: Enter, and nothing else
+    for (auto* s : {"foot", "car", "motorbike", "bicycle", "boat", "heli", "plane", "passenger"}) { CHECK(w(s, {"Enter"}, "LOOK_BEHIND") == 1); CHECK(w(s, {"LCtrl"}, "LOOK_BEHIND") == 0); CHECK(w(s, {"Mouse3"}, "LOOK_BEHIND") == 0); }
+    // helicopter: left up, right down; jet: left faster, right slower; both: A D yaw, W S pitch, Num4 Num6 roll, Mouse 4 fires and the left button doesn't
+    CHECK(w("heli", {"Mouse1"}, "VEH_FLY_THROTTLE_UP") == 1); CHECK(w("heli", {"Mouse2"}, "VEH_FLY_THROTTLE_DOWN") == 1); CHECK(w("plane", {"Mouse1"}, "VEH_PLANE_THROTTLE_UP") == 1); CHECK(w("plane", {"Mouse2"}, "VEH_PLANE_THROTTLE_DOWN") == 1);
+    for (auto* s : {"heli", "plane"}) { const std::string v = std::string("VEH_") + (*s == 'h' ? "FLY" : "PLANE"); auto a = [&](const char* k, const char* n) { return w(s, {k}, (v + n).c_str()); };
+        CHECK(a("A", "_YAW_LEFT") == 1); CHECK(a("D", "_YAW_RIGHT") == 1); CHECK(a("W", "_PITCH_UD") == -1); CHECK(a("S", "_PITCH_UD") == 1); CHECK(a("Num4", "_ROLL_LR") == -1); CHECK(a("Num6", "_ROLL_LR") == 1); CHECK(a("A", "_ROLL_LR") == 0); CHECK(a("Mouse4", "_ATTACK") == 1); CHECK(a("Mouse5", "_ATTACK") == 0);
+        for (auto* f : {"VEH_ATTACK", "VEH_CAR_ATTACK", "ATTACK", "VEH_FLY_ATTACK"}) CHECK(w(s, {"Mouse1"}, f) == 0); CHECK(w(s, {"Mouse2"}, "VEH_AIM") == 0); }
+    CHECK(w("car", {"W"}, "VEH_ACCELERATE") == 1); CHECK(w("car", {"S"}, "VEH_BRAKE") == 1); CHECK(w("car", {"A"}, "VEH_MOVE_LR") == -1); CHECK(w("car", {"Space"}, "VEH_HANDBRAKE") == 1); CHECK(w("car", {"H"}, "VEH_HORN") == 1); CHECK(w("car", {"F"}, "VEH_EXIT") == 1); CHECK(w("car", {"Mouse1"}, "VEH_CAR_ATTACK") == 1);
+    CHECK(w("bicycle", {"W"}, "VEH_PUSHBIKE_PEDAL") == 1); CHECK(w("boat", {"W"}, "VEH_BOAT_ACCELERATE") == 1); CHECK(w("boat", {"A"}, "VEH_BOAT_TURN_LR") == -1); CHECK(w("passenger", {"A"}, "VEH_MOVE_LR") == 0);
+    CHECK(w("foot", {"Mouse1"}, "MELEE_ATTACK", false) == 1);
+    // aiming: V aims down the sight, on foot it changes the camera. The weapon wheel: left click picks and doesn't shoot
+    CHECK(w("foot", {"V"}, "NEXT_CAMERA") == 1); p.at = {"foot", true}; p.down = {"Mouse2"}; p.go(100); p.down = {"Mouse2", "V"}; p.go(); CHECK(p.has("ACCURATE_AIM") == 1); CHECK(p.has("NEXT_CAMERA") == 0); p.down.clear(); p.go(8000);
+    p.down = {"Tab"}; p.go(100); CHECK(p.has("OPEN_WHEEL_MENU") == 1); p.down = {"Tab", "Mouse1"}; p.go(); CHECK(p.has("ATTACK") == 0); CHECK(p.has("HUD_QUICK_SELECT_QUICK_USE_RDOWN") == 1); p.down.clear(); p.go(8000);
+    // short and long: E picks up on a short press, holding it carries
+    p.down = {"E"}; p.go(64); p.down.clear(); CHECK(p.has("PICKUP") == 1); p.go(120); CHECK(p.has("CONTEXT") == 1); p.go(8000); p.down = {"E"}; p.go(60); CHECK(p.has("CONTEXT") == 0); p.go(300); CHECK(p.has("CONTEXT") == 1); CHECK(p.has("PICKUP") == 0); p.down.clear(); p.go(8000);
+    p.down = {"3"}; auto o = p.go(); CHECK(o.weapons.size() == 1 && o.weapons[0] == "3"); CHECK(p.go().weapons.empty()); p.down.clear(); p.go(8000);
+    // a key let go stops at once
+    p.down = {"W"}; p.go(100); p.down.clear(); CHECK(p.has("MOVE_UD") == 0); CHECK(p.e.uses("W")); CHECK(!p.e.uses("Z"));
+    // no action without a name the game knows, and none lost: every word of the layout is one the engine or the list knows
+    core::Model m(Store::original()); CHECK(m.issues.empty()); for (auto& i : m.issues) printf("  %s\n", i.c_str());
+    std::vector<core::View> v; for (auto& s : core::STATES) v.push_back(core::stateView(m, s)); auto found = core::issues(m, v); for (auto& i : found) printf("  warning %s: %s\n", i.state.c_str(), i.text.c_str()); CHECK(found.empty());
+}
+static std::string keyOf(Hand& h, const char* state, const char* action) { core::Model m(h.ui.doc); auto v = core::stateView(m, *core::state(state)); std::string o; for (auto& [k, s] : v.keys) if (!core::internalKey(k)) for (auto& r : core::keyRows(m, s)) if (r.action == action) o += (o.empty() ? "" : " ") + k; return o; }
 static void theWindow(const fs::path& dir) {
-    Settings s; s.actions.push_back({"JUMP", "Jump", "Space"}); s.open(dir / "w"); Hand h(s); h.open();
-    h.picture(dir / "1-start.svg");
-    // move: drag to a free key
-    h.drag("Enter", "G"); h.picture(dir / "2-drag.svg"); h.drop(); CHECK(s.keyOf("LOOK_BEHIND") == "G"); CHECK(!s.on("Enter"));
-    CHECK(slurp(dir / "w" / "vicekeys.ini").find("G = LOOK_BEHIND") != std::string::npos);
-    // to a used key: asks, Cancel changes nothing, Swap swaps
-    h.drag("G", "Space"); h.drop(); h.picture(dir / "3-swap.svg"); CHECK(s.keyOf("LOOK_BEHIND") == "G");
-    h.click(620 + 90, 220 + 130); CHECK(s.keyOf("LOOK_BEHIND") == "G"); CHECK(s.keyOf("JUMP") == "Space");
-    h.drag("G", "Space"); h.drop(); h.click(620 - 90, 220 + 130); CHECK(s.keyOf("LOOK_BEHIND") == "Space"); CHECK(s.keyOf("JUMP") == "G");
-    h.click(1240 - 200, 38); CHECK(s.keyOf("LOOK_BEHIND") == "G"); CHECK(s.keyOf("JUMP") == "Space");   // Undo
-    // let go beside the keys, or on Esc: nothing changes
-    h.drag("G", nullptr); h.at(600, 560); h.frame(); h.drop(); CHECK(s.keyOf("LOOK_BEHIND") == "G");
-    h.drag("G", "Esc"); h.drop(); CHECK(s.keyOf("LOOK_BEHIND") == "G"); h.drag("G", "Minus"); h.drop(); CHECK(s.keyOf("LOOK_BEHIND") == "G");
-    // delete: the bin, the button, the Delete key
-    h.drag("G", nullptr); h.at(1240 - 150, 84 + 290 + 18); h.frame(); h.drop(); CHECK(s.keyOf("LOOK_BEHIND").empty()); CHECK(slurp(dir / "w" / "vicekeys.ini").find("none = LOOK_BEHIND") != std::string::npos);
-    h.picture(dir / "4-deleted.svg");
-    // set: from "Without a key" by dragging, and on an empty key with the button
-    h.at(30 + 116 + 30, 84 + 290 + 18); h.down.insert(VK_LBUTTON); h.p.held = true; h.frame(2); h.to("V"); h.frame(2); h.drop(); CHECK(s.keyOf("LOOK_BEHIND") == "V");
-    h.to("V"); h.mouse(VK_LBUTTON); h.click(30 + 390 + 182 + 60, DY); CHECK(s.keyOf("LOOK_BEHIND").empty());
-    h.to("X"); h.mouse(VK_LBUTTON); CHECK(h.win.selected == "X"); h.picture(dir / "5-set.svg"); h.click(30 + 390 + 44 + 30, DY); CHECK(s.keyOf("LOOK_BEHIND") == "X");
-    h.key(VK_DELETE, 0x53, true); CHECK(s.keyOf("LOOK_BEHIND").empty()); h.click(1240 - 200, 38); CHECK(s.keyOf("LOOK_BEHIND") == "X");
-    // push: every key of the table and each mouse button, one after another
-    auto push = [&] { h.win.selected = s.keyOf("LOOK_BEHIND"); h.frame(); h.click(30 + 390 + 85, DY); CHECK(h.win.picking()); };
-    push(); h.picture(dir / "6-press.svg"); h.key(VK_ESCAPE, 1); CHECK(!h.win.picking()); CHECK(h.win.isOpen); CHECK(s.keyOf("LOOK_BEHIND") == "X");
-    int bound = 0;
-    for (auto& k : keys::TABLE) {
-        const std::string n = k.name; if (n == "Esc" || n == "Minus" || n == "Space") continue;
-        push(); if (!h.win.picking()) { printf("not picking for %s\n", k.name); break; }
-        if (n == "WheelUp" || n == "WheelDown") h.wheel += n == "WheelUp" ? 120 : -120, h.frame(12);
-        else if (n == "PrintScreen") h.t.message(VK_SNAPSHOT, 0x37, true, true, h.now), h.frame(12);
-        else if (n == "Insert" || n == "Grave") h.down.insert(k.vk), h.frame(3), h.down.erase(k.vk), h.frame(6);   // ViceHook sends no message for these
-        else if (keys::isMouse(n)) h.mouse(k.vk);
-        else h.key(k.vk, n == "Enter" || n == "NumEnter" ? 0x1C : 0, n == "NumEnter");
-        if (s.keyOf("LOOK_BEHIND") != n) bad++, printf("FAILED to put it on %s, it is on %s (%s)\n", k.name, s.keyOf("LOOK_BEHIND").c_str(), h.win.message.c_str()); else bound++;
-        if (h.win.isOpen == false) h.open();
-    }
-    printf("bound by pressing: %d of %zu keys (Esc, the window's key and Jump's are left out)\n", bound, keys::TABLE.size());
-    push(); h.key(VK_LCONTROL, 0x1D); CHECK(s.keyOf("LOOK_BEHIND") == "LCtrl"); push(); h.t.message(VK_LCONTROL, 0x1D, false, false, h.now); h.t.message(VK_RMENU, 0x38, true, false, h.now); h.frame(8); CHECK(s.keyOf("LOOK_BEHIND") == "RAlt");   // AltGr
-    h.t.message(VK_LCONTROL, 0x1D, false, true, h.now); h.t.message(VK_RMENU, 0x38, true, true, h.now); h.frame(8);
-    // a key held from before doesn't count, and the window's own key is refused
-    push(); h.key(VK_OEM_MINUS, 0x0C); CHECK(s.keyOf("LOOK_BEHIND") == "RAlt"); CHECK(h.win.isOpen);
-    h.key(VK_OEM_MINUS, 0x0C); CHECK(!h.win.isOpen);
-    int files = 0; for (auto& f : fs::directory_iterator(dir / "w" / "backups")) (void)f, files++; CHECK(files >= 50 && files <= 60);
-    // a new start reads what was saved
-    Settings again; again.actions = s.actions; again.open(dir / "w"); CHECK(again.keyOf("LOOK_BEHIND") == "RAlt"); CHECK(again.keyOf("JUMP") == "Space"); CHECK(again.notes.empty());
+    Hand h; h.ui.start(dir / "w"); CHECK(h.ui.loaded); h.ui.show("foot"); h.frame();
+    const fs::path ini = dir / "w" / "vicekeys.ini";
+    // move: drag to a free key, save, and it is in the file
+    CHECK(h.drag("Jump", ";")); CHECK(keyOf(h, "foot", "JUMP") == "Semicolon"); CHECK(h.ui.unsaved()); CHECK(h.press("Save changes")); CHECK(!h.ui.unsaved()); CHECK(slurp(ini).find("Semicolon = JUMP") != std::string::npos); CHECK(h.ui.store.backups().size() == 1);
+    // to a used key: asks first. Cancel keeps both, Swap swaps
+    CHECK(h.drag("Jump", "Reload")); CHECK(h.ui.dialog == UI::SwapDlg); CHECK(h.press("Cancel")); CHECK(keyOf(h, "foot", "JUMP") == "Semicolon"); CHECK(h.drag("Jump", "Reload")); CHECK(h.press("Swap them")); CHECK(keyOf(h, "foot", "JUMP") == "R"); CHECK(keyOf(h, "foot", "RELOAD") == "Semicolon");
+    CHECK(h.press("Undo")); CHECK(keyOf(h, "foot", "JUMP") == "Semicolon"); CHECK(h.press("Redo")); CHECK(keyOf(h, "foot", "JUMP") == "R"); CHECK(h.press("Undo"));
+    CHECK(h.drag("Jump", "Esc")); CHECK(keyOf(h, "foot", "JUMP") == "Semicolon"); CHECK(h.drag("Jump", "This")); CHECK(keyOf(h, "foot", "JUMP") == "Semicolon");   // Esc and the window's key stay
+    // delete: button, the bar, the Delete key. The action is listed as No key and can be put back
+    h.ui.sel = "Semicolon"; CHECK(h.press("Delete")); CHECK(keyOf(h, "foot", "JUMP").empty()); CHECK(h.press("Jump")); CHECK(h.ui.mode == UI::Placing); h.key("Space"); CHECK(keyOf(h, "foot", "JUMP") == "Space");
+    h.ui.sel = "Q"; h.key("Delete"); CHECK(keyOf(h, "foot", "COVER").empty()); CHECK(h.press("Undo")); CHECK(keyOf(h, "foot", "COVER") == "Q");
+    { h.frame(); float x, y; CHECK(h.find("Cover", x, y)); h.in.x = x; h.in.y = y; h.frame(); h.down(); h.in.x += 0.02f; h.frame(); h.at(600, 512); h.frame(); h.up(); CHECK(keyOf(h, "foot", "COVER").empty()); CHECK(h.press("Undo")); }
+    // push: press a key, a mouse button, the wheel
+    h.ui.sel = "T"; CHECK(h.press("Press new key")); h.key("Mouse5"); CHECK(keyOf(h, "foot", "DETONATE") == "Mouse5"); h.ui.sel = "Mouse5"; CHECK(h.press("Press new key")); h.key("Esc"); CHECK(keyOf(h, "foot", "DETONATE") == "Mouse5");
+    int moved = 0; std::string now = "Mouse5"; for (auto& k : keys::TABLE) { const std::string n = k.name; auto& s = h.ui; core::Model m(s.doc); auto v = core::stateView(m, *core::state("foot")); auto i = v.keys.find(n); if (core::internalKey(n) || n == "Esc" || n == s.openKey || (i != v.keys.end() && core::primary(i->second))) continue;
+        s.sel = now; if (!h.press("Press new key")) { bad++; break; } h.key(n.c_str()); if (keyOf(h, "foot", "DETONATE") != n) bad++, printf("FAILED: not on %s but on %s (%s)\n", n.c_str(), keyOf(h, "foot", "DETONATE").c_str(), s.message.c_str()); else moved++, now = n; }
+    printf("one action went over %d free keys and buttons by pressing them\n", moved); CHECK(moved > 70);
+    // set: an action that has a key moves here, a new one is added
+    h.ui.sel = "Z"; CHECK(h.press("Set action")); h.type("crouch"); CHECK(h.press("Crouch", -1)); CHECK(h.ui.dialog == UI::TakeDlg); CHECK(h.press("Move it here")); CHECK(keyOf(h, "foot", "DUCK") == "Z");
+    // search, also with Windows typing Thai: the letters come from the keys
+    for (auto& k : {"H", "O", "R", "N"}) h.in.keys.push_back({k, "\xE0\xB8\x81", false}); h.frame(); h.frame(); float x, y; CHECK(h.find("Horn", x, y)); CHECK(h.press("Horn")); CHECK(h.ui.stateId != "foot"); CHECK(h.ui.sel == "H"); h.key("Esc");
+    // presets
+    h.ui.show("foot"); CHECK(h.press("Save as preset")); for (int i = 0; i < 20; i++) h.key("Backspace"); h.type("racing"); CHECK(h.press("Save preset")); CHECK(h.ui.store.presets().size() == 2); const std::string racing = slurp(h.ui.store.presetPath("racing")); CHECK(racing == h.ui.doc.text());
+    CHECK(h.press("Use")); CHECK(h.ui.doc.text() != racing || !h.ui.unsaved()); CHECK(h.press("Settings")); CHECK(h.press("Rename", 1)); h.type("2"); CHECK(h.press("Rename", 2)); CHECK(fs::exists(h.ui.store.presetPath("racing2"))); CHECK(h.press("Delete", 1)); CHECK(h.press("Delete preset")); CHECK(h.ui.store.presets().size() == 1);
+    CHECK(h.press("Off")); CHECK(!h.ui.play); CHECK(h.press("On")); CHECK(h.press("Dark")); CHECK(h.ui.colours == 2);
+    CHECK(h.press("Back to the default keys")); CHECK(h.press("Use default keys")); CHECK(h.ui.doc.text() == Store::original().text()); CHECK(h.press("Restore a backup")); h.key("Esc");
+    // the window's own key: not J
+    h.ui.settings = true; CHECK(h.press("-")); h.key("J"); CHECK(h.ui.openKey == "Minus"); CHECK(h.press("-")); h.key("End"); CHECK(h.ui.openKey == "End"); h.ui.settings = false;
+    // your own file: export, change a line, import, and the keys follow
+    CHECK(h.press("Import")); CHECK(h.press("Export my keys to edit")); const fs::path docs = dir / "user" / "Documents" / "ViceKeys"; fs::path mine; for (auto& f : fs::directory_iterator(docs)) if (f.path().extension() == ".ini") mine = f.path(); CHECK(!mine.empty()); CHECK(slurp(docs / "Keys and actions.txt").find("LOOK_BEHIND") != std::string::npos);
+    std::string t = slurp(mine); const size_t at = t.find("Space = JUMP"); CHECK(at != std::string::npos); t.replace(at, 12, "Y = JUMP"); put(docs / "edited.ini", t);
+    CHECK(h.press("Import")); h.pasted = Store::utf8(docs / "edited.ini"); h.key("V", "", true); CHECK(h.press("Import", 1)); CHECK(h.ui.dialog == UI::None); CHECK(keyOf(h, "foot", "JUMP") == "Y"); CHECK(!h.ui.unsaved()); CHECK(slurp(ini) == h.ui.doc.text());
+    { Play p(core::Doc::parse(slurp(ini))); CHECK(p.with("foot", {"Y"}, "JUMP") == 1); CHECK(p.with("foot", {"Space"}, "JUMP") == 0); }
+    // only a few lines, and two mistakes in them
+    put(docs / "small.ini", "[native]\nX = JUMP\n[car]\nK = VEH_HORN\n[foot]\nQQ = JUMP\nZ = NO_SUCH_ACTION\n"); CHECK(h.press("Import")); CHECK(h.press("small")); CHECK(h.ui.dialog == UI::WrongDlg); h.picture((dir / "wrong.svg").string()); CHECK(h.press("Close"));
+    CHECK(keyOf(h, "foot", "JUMP") == "X"); { Play p(core::Doc::parse(slurp(ini))); CHECK(p.with("car", {"K"}, "VEH_HORN") == 1); CHECK(p.with("foot", {"X"}, "JUMP") == 1); CHECK(p.with("foot", {"W"}, "MOVE_UD") == -1); }
+    put(docs / "nothing.ini", "[video]\nwidth = 5\n"); CHECK(h.press("Import")); h.pasted = Store::utf8(docs / "nothing.ini"); h.key("V", "", true); CHECK(h.press("Import", 1)); CHECK(h.ui.dialog == UI::ImportDlg); CHECK(keyOf(h, "foot", "JUMP") == "X"); h.key("Esc");
+    // a file changed in Notepad while the game runs
+    t = slurp(ini); t.replace(t.find("X = JUMP"), 8, "L = JUMP"); Sleep(20); put(ini, t); h.ui.poll(); CHECK(keyOf(h, "foot", "JUMP") == "L");
+    // the small file of the first version is kept, not lost
+    fs::create_directories(dir / "old"); put(dir / "part.txt", ""); { fs::create_directories(dir / "part"); put(dir / "part" / "vicekeys.ini", "[car]\nK = VEH_HORN\n"); Store q; q.open(dir / "part"); core::Doc x; CHECK(q.load(x)); Play p(x); CHECK(p.with("car", {"K"}, "VEH_HORN") == 1); CHECK(p.with("foot", {"W"}, "MOVE_UD") == -1); }
+    put(dir / "old" / "vicekeys.ini", "[foot]\nnone = LOOK_BEHIND\n"); Store s; s.open(dir / "old"); CHECK(!s.note.empty()); CHECK(fs::exists(dir / "old" / "vicekeys-before.ini")); core::Doc d; CHECK(s.load(d));
 }
-static void theFile(const fs::path& dir) {
-    fs::create_directories(dir / "f"); auto with = [&](const char* t) { std::ofstream(dir / "f" / "vicekeys.ini", std::ios::binary) << t; Settings s; s.actions.push_back({"JUMP", "Jump", "Space"}); s.open(dir / "f"); return s; };
-    auto s = with("[foot]\nEnter = LOOK_BEHIND\nLCtrl = LOOK_BEHIND\nSpace = JUMP\n"); CHECK(s.keyOf("LOOK_BEHIND") == "Enter"); CHECK(s.notes.size() == 1);
-    s = with("[foot]\nG = LOOK_BEHIND\ng = JUMP\n"); CHECK(s.keyOf("LOOK_BEHIND") == "G"); CHECK(s.keyOf("JUMP").empty()); CHECK(s.notes.size() == 1);
-    s = with("[options]\nopen_key = J\n[foot]\nmouse5 = LOOK_BEHIND # side\nnone = JUMP\n"); CHECK(s.keyOf("LOOK_BEHIND") == "Mouse5"); CHECK(s.openKey == "Minus"); CHECK(s.keyOf("JUMP").empty()); CHECK(s.notes.size() == 1);
-    s = with("[foot]\nMinus = LOOK_BEHIND\nQwe = JUMP\n"); CHECK(s.openKey == "Equals"); CHECK(s.keyOf("JUMP") == "Space"); CHECK(s.notes.size() == 3);
-}
+static void yourFile(const char* truekeys) { const auto e = core::complete(core::Doc::parse(slurp(truekeys)), Store::original()); CHECK(e.error.empty()); CHECK(core::Model(e.doc).issues.empty()); Play p(e.doc); CHECK(p.with("foot", {"W"}, "MOVE_UD") == -1); CHECK(p.with("foot", {"LCtrl"}, "LOOK_BEHIND") == 1); }
 int main(int c, char** v) {
-    if (c < 2) return 2;
-    const fs::path dir = v[1]; everyKey(); theFile(dir); theWindow(dir);
+    const fs::path dir = v[1]; fs::create_directories(dir / "user" / "Documents"); fs::create_directories(dir / "user" / "Downloads"); _wputenv((L"USERPROFILE=" + (dir / "user").wstring()).c_str());
+    everyKey(); theEngine(); theWindow(dir); if (c > 2) yourFile(v[2]);
     printf("%d checks passed, %d failed\n", good, bad); return bad ? 1 : 0;
 }

@@ -17,6 +17,8 @@ std::string canonical(const std::string& name);   // as the table writes it; "" 
 std::string label(const std::string& name);
 int vkOf(const std::string& name);                 // 0 for the wheel and for SC.. keys
 bool isMouse(const std::string& name);
+enum class Host { Darner, Larp, Other };              // Larp: larp and its family, VODKA too
+extern Host host;
 const char* usedBy(const std::string& name);       // another program that answers to the key, or null
 
 // Which keys are down. The key messages come in through message(), the rest is asked for once a frame.

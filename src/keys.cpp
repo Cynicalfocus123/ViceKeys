@@ -74,11 +74,15 @@ std::string canonical(const std::string& n) {
 std::string label(const std::string& n) { auto* k = find(n); return k ? k->label : byScan(n) ? "Key " + n : n; }
 int vkOf(const std::string& n) { auto* k = find(n); return k ? k->vk : 0; }
 bool isMouse(const std::string& n) { return n.rfind("Mouse", 0) == 0 || n.rfind("Wheel", 0) == 0; }
+Host host = Host::Darner;
 const char* usedBy(const std::string& n) {
-    static const std::map<std::string, const char*> m = {{"F1", "Darner's menu"}, {"F2", "Darner"}, {"F3", "Darner's panel"}, {"F4", "Darner's FPS line"}, {"F5", "Kerosene"}, {"F6", "Kerosene's menu"}, {"F7", "Darner's first person"},
-        {"F8", "Kerosene"}, {"F9", "Darner's panel"}, {"F10", "Darner's menu"}, {"F11", "Kerosene"}, {"F12", "Darner's screenshot"}, {"Home", "Kerosene"}, {"Delete", "EnhancedGore's menu"}, {"Insert", "ViceHook's reload"}, {"Grave", "ViceHook's console"},
-        {"LWin", "Windows"}, {"RWin", "Windows"}, {"PrintScreen", "Windows' screenshot"}, {"J", "another mod"}};
-    auto i = m.find(n); return i == m.end() ? nullptr : i->second;
+    static const std::map<std::string, const char*> all = {{"Insert", "ViceHook's reload"}, {"Grave", "ViceHook's console"}, {"LWin", "Windows"}, {"RWin", "Windows"}, {"PrintScreen", "Windows' screenshot"}, {"J", "another mod"}, {"Delete", "EnhancedGore's menu"}},
+        darner = {{"F1", "Darner's menu"}, {"F2", "Darner"}, {"F3", "Darner's panel"}, {"F4", "Darner's FPS line"}, {"F5", "Kerosene"}, {"F6", "Kerosene's menu"}, {"F7", "Darner's first person"}, {"F8", "Kerosene"}, {"F9", "Darner's panel"},
+            {"F10", "Darner's menu"}, {"F11", "Kerosene"}, {"F12", "Darner's screenshot"}, {"Home", "Kerosene"}},
+        larp = {{"F1", "Kerosene"}, {"F3", "Kerosene"}, {"F4", "a mod menu"}, {"F5", "the emulator"}, {"F6", "the emulator"}, {"F7", "the emulator"}, {"F8", "the emulator"}, {"F9", "the emulator"}, {"F10", "the emulator's menu"}, {"F11", "Kerosene"}, {"F12", "Kerosene"}};
+    auto i = all.find(n); if (i != all.end()) return i->second;
+    if (host == Host::Other) return nullptr;
+    auto& m = host == Host::Darner ? darner : larp; i = m.find(n); return i == m.end() ? nullptr : i->second;
 }
 
 void Tracker::press(const std::string& name, Hold h) {
