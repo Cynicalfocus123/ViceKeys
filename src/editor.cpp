@@ -109,7 +109,7 @@ int commonBucket(const string& raw) {
     if (has("ATTACK") || has("SHOOT")) return 5;
     if (has("RELOAD")) return 6;
     if (a == "ENTER" || a == "VEH_ENTER" || has("ENTER_VEHICLE")) return 7;
-    if (a == "OPEN_WHEEL_MENU") return 8;
+    if (a == "OPEN_WHEEL_MENU" || a == "LOOK_BEHIND") return 8;
     if (startsWith(a, "PHONE") || startsWith(a, "CELLPHONE")) return 9;
     if (a == "MAP" || a == "OPEN_MAP") return 10;
     return -1;
@@ -122,6 +122,14 @@ string cleanPresetName(const string& n) { return Store::cleanName(n); }
 bool stick(const string& a) { for (auto* e : {"_LR", "_UD", "_ONLY", "AXIS_X", "AXIS_Y", "STICK_X", "STICK_Y", "CURSOR_X", "CURSOR_Y", "CROSSHAIR_X", "CROSSHAIR_Y", "DOCUMENT_SCROLL"}) { const string x = e; if (a.size() >= x.size() && !a.compare(a.size() - x.size(), string::npos, x)) return true; } return false; }
 bool phoneAction(const string& n) { auto* a = core::findAction(n); return startsWith(n, "PHONE") || startsWith(n, "CELLPHONE") || (a && a->context && string(a->context) == "phone"); }
 bool sameName(const string& a, const string& b) { return core::upper(a) == core::upper(b); }
+bool dead(const string& n) { auto* a = core::findAction(n); return a && a->control != 1; }   // the game has the name, but no button for it: a key there does nothing
+const std::set<string>& partsIn(const string& g) {   // the raw actions a row like "Reverse" stands for in a group
+    static const auto all = [] { std::map<string, std::set<string>> o; for (auto& d : GROUPS) for (auto& c : CONTROLS) if (inGroup(c, d.id)) for (auto& w : c.words) o[d.id].insert(directAction(w)); return o; }();
+    static const std::set<string> none; auto i = all.find(g); return i == all.end() ? none : i->second;
+}
+vector<string> sectionsOf(const core::Model& m, const core::State& st) {   // the sections a group's keys come from, the first one wins
+    vector<string> o; for (auto* s : st.sections) for (auto& c : m.chain(s)) if (!hasWord(o, c)) o.push_back(c); return o;
+}
 }
 
 std::vector<std::string> ViceEditor::groupIds() { vector<string> v; for (auto& g : GROUPS) v.push_back(g.id); return v; }
@@ -166,7 +174,11 @@ std::map<std::string, std::set<std::string>> ViceEditor::keysForGroup(const core
     core::Model m(d); std::map<string, std::set<string>> words;   // key -> the words on it, groups taken apart
     for (auto& slot : core::stateView(m, *st).keys) if (!core::internalKey(slot.first))
         for (auto& r : core::keyRows(m, slot.second)) for (auto& w : m.expand(r.words)) words[slot.first].insert(w);
-    const auto usual = rawKeysForGroup(original, g);
+    { std::set<string> seen; for (auto& name : sectionsOf(m, *st)) if (auto* sec = m.section(name)) {   // also what the key alone does there, like only the lock tool
+          std::set<string> here; for (auto& b : sec->binds) if (!seen.count(b.key) && !core::internalKey(b.key)) { here.insert(b.key); for (auto& w : m.expand(b.words)) if (startsWith(w, "LOCKPICK_LEFT_UD")) words[b.key].insert(w); }
+          seen.insert(here.begin(), here.end());
+      } }
+    const auto& usual = usualKeys(g);
     std::map<string, std::set<string>> rows; std::set<string> stickKeys, gone;
     for (auto& c : CONTROLS) if (inGroup(c, g)) {
         if (c.primary) {
@@ -186,7 +198,46 @@ std::map<std::string, std::set<std::string>> ViceEditor::keysForGroup(const core
     }
     for (auto& r : rows) out[r.first] = r.second;
     if (string(ANY).find(" " + g + " ") != string::npos) for (auto i = out.begin(); i != out.end();) i = forVehicle(i->first, g) ? std::next(i) : out.erase(i);
+    for (auto& b : borrowedKeys(d, g)) out[b.first].insert(b.second.begin(), b.second.end());
+    for (auto i = out.begin(); i != out.end();) i = dead(i->first) ? out.erase(i) : std::next(i);
     return out;
+}
+// Any action can be put on a key in any group. What the usual layout has there is left out: those are the game's own doubles.
+std::map<std::string, std::set<std::string>> ViceEditor::borrowedKeys(const core::Doc& d, const string& g) const {
+    std::map<string, std::set<string>> out; const GroupDef* gd = def(g); if (nativeGroup(g) || !gd) return out;
+    auto* st = core::state(gd->stateId); if (!st) return out;
+    auto on = [&](const core::Doc& x) {
+        std::set<std::pair<string, string>> o; std::set<string> seen; core::Model m(x);
+        for (auto& name : sectionsOf(m, *st)) if (auto* sec = m.section(name)) {
+            std::set<string> here;
+            for (auto& b : sec->binds) if (!seen.count(b.key) && !core::internalKey(b.key)) { here.insert(b.key); for (auto& w : m.expand(b.words)) if (const string a = directAction(w); !a.empty()) o.insert({a, b.key}); }
+            seen.insert(here.begin(), here.end());
+        }
+        return o;
+    };
+    static std::map<string, std::set<std::pair<string, string>>> usualOn; auto at = usualOn.find(g);
+    const auto& usual = at != usualOn.end() ? at->second : usualOn.emplace(g, on(Store::original())).first->second;
+    for (auto& p : on(d)) if (!usual.count(p) && everyAction().count(p.first)) {
+        if (!partsIn(g).count(p.first)) out[p.first].insert(p.second);
+    }
+    return out;
+}
+const std::map<std::string, std::string>& ViceEditor::everyAction() const {
+    static const std::map<string, string> all = [&] {
+        std::map<string, string> o; const core::Doc usual = Store::original();
+        for (auto& g : GROUPS) if (string(g.id) != "other") for (auto& a : rawKeysForGroup(usual, g.id)) if (string(ANY).find(string(" ") + g.id + " ") == string::npos || forVehicle(a.first, g.id)) o.emplace(a.first, g.title);
+        for (auto& a : core::ACTIONS) if (phoneAction(a.name)) o.emplace(a.name, "Phone");
+        for (auto& a : core::ACTIONS) o.emplace(a.name, "More actions");
+        for (auto& a : core::ACTIONS) if (a.control != 1 || stick(a.name)) o.erase(a.name);   // no control in the game, or a stick and no button
+        for (auto i = o.begin(); i != o.end();) i = core::findAction(i->first) ? std::next(i) : o.erase(i);
+        return o;
+    }();
+    return all;
+}
+// The usual layout never changes, so its keys are worked out once.
+const std::map<std::string, std::set<std::string>>& ViceEditor::usualKeys(const string& g) const {
+    static std::map<string, std::map<string, std::set<string>>> all; auto i = all.find(g);
+    return i != all.end() ? i->second : all.emplace(g, rawKeysForGroup(Store::original(), g)).first->second;
 }
 std::map<std::string, std::set<std::string>> ViceEditor::rawKeysForGroup(const core::Doc& d, const string& g) const {
     std::map<string, std::set<string>> out;
@@ -208,11 +259,13 @@ std::map<std::string, std::set<std::string>> ViceEditor::rawKeysForGroup(const c
     }
     return out;
 }
-std::set<std::string> ViceEditor::actionsForGroup(const core::Doc& d, const string& g) const {
+std::set<std::string> ViceEditor::actionsForGroup(const core::Doc& d, const string& g) const { return g == "other" ? otherActions() : actionsForGroup(keysForGroup(d, g), g); }
+std::set<std::string> ViceEditor::actionsForGroup(const std::map<string, std::set<string>>& ks, const string& g) const {
     if (g == "other") return otherActions();
-    std::set<string> out; auto ks = keysForGroup(d, g);
+    std::set<string> out;
     for (auto& e : ks) out.insert(e.first);
     if (g == "phone") for (auto& a : core::ACTIONS) if (phoneAction(a.name)) out.insert(a.name);
+    for (auto i = out.begin(); i != out.end();) i = dead(*i) ? out.erase(i) : std::next(i);
     // Offered in these lists also when no key has them yet, so that they can be picked.
     if (g == "foot" || g == "aim") for (auto* a : {"SNIPER_ZOOM_IN_SECONDARY", "SNIPER_ZOOM_OUT_SECONDARY", "ACCURATE_AIM", "SWITCH_SHOULDER", "SPECIAL_ABILITY"}) out.insert(a);
     return out;
@@ -235,17 +288,26 @@ void ViceEditor::refresh() {
     views.clear();
     for (auto& g : GROUPS) {
         GroupView v; v.id = g.id; v.title = g.title; v.section = g.section; v.stateId = g.stateId; v.note = g.note;
-        std::set<string> all = actionsForGroup(original, g.id);
-        auto cur = actionsForGroup(doc, g.id); all.insert(cur.begin(), cur.end());
-        auto keys = keysForGroup(doc, g.id);
+        static std::map<string, std::set<string>> usualOf;   // the usual layout never changes
+        auto was = usualOf.find(g.id); if (was == usualOf.end()) was = usualOf.emplace(g.id, actionsForGroup(Store::original(), g.id)).first;
+        const std::set<string>& usual = was->second; std::set<string> all = usual;
+        const auto keys = keysForGroup(doc, g.id);
+        auto cur = actionsForGroup(keys, g.id); all.insert(cur.begin(), cur.end());
+        std::set<string> own = all;
+        if (!nativeGroup(g.id)) {   // the rest of the game's buttons can be put on a key here too
+            for (auto& b : borrowedKeys(doc, g.id)) if (!usual.count(b.first)) own.erase(b.first);
+            for (auto& e : everyAction()) if (!partsIn(g.id).count(e.first)) all.insert(e.first);
+        }
         for (auto& a : all) {
             ActionView x; x.group = g.id; x.name = a; x.label = actionLabel(a); x.description = actionDescription(a);
+            if (!own.count(a)) if (auto e = everyAction().find(a); e != everyAction().end()) x.from = e->second;
             auto i = keys.find(a); if (i != keys.end()) for (auto& k : i->second) x.keys.push_back(k);
             std::sort(x.keys.begin(), x.keys.end(), [](const string& a, const string& b) { return keyText(a) < keyText(b); });
             v.actions.push_back(std::move(x));
         }
         const bool aiming = v.id == "aim";
         std::sort(v.actions.begin(), v.actions.end(), [&](const ActionView& a, const ActionView& b) {
+            const bool la = !a.from.empty() && a.keys.empty(), lb = !b.from.empty() && b.keys.empty(); if (la != lb) return lb;   // borrowed ones without a key stand last
             int ra = commonBucket(a.name), rb = commonBucket(b.name);
             bool ca = ra >= 0, cb = rb >= 0;
             if (aiming) { if (ra >= 4 && ra <= 6) ra -= 10; if (rb >= 4 && rb <= 6) rb -= 10; }   // aim, zoom, shoot and reload come first there
@@ -345,6 +407,7 @@ void ViceEditor::setQuery(const string& q) { query = q; searchResults = q.empty(
 std::vector<SearchHit> ViceEditor::search(const string& q) const {
     vector<SearchHit> out; auto tokens = splitWords(q); if (tokens.empty()) return out;
     for (auto& g : views) for (auto& a : g.actions) {
+        if (!a.from.empty() && a.keys.empty() && g.id != group) continue;   // once is enough: in its own list and in the open one
         string keysText; for (auto& k : a.keys) keysText += " " + k + " " + keyText(k);
         string hay = low(a.label + " " + a.name + " " + a.description + " " + keysText + " " + g.title);
         bool all = true; for (auto& t : tokens) if (hay.find(t) == string::npos) { all = false; break; }
@@ -386,7 +449,7 @@ bool ViceEditor::addActionRaw(const string& g, const string& key, const string& 
     if (k.empty()) { error = "The game doesn't know that key."; return false; }
     if (g.empty()) { error = "Pick a group first."; return false; }
     if (auto* c = control(a)) {
-        const string old = d.text(); const GroupDef* gd = def(g); auto raw = rawKeysForGroup(d, g); const auto usual = rawKeysForGroup(original, g);
+        const string old = d.text(); const GroupDef* gd = def(g); auto raw = rawKeysForGroup(d, g); const auto& usual = usualKeys(g);
         if (!gd || !core::state(gd->stateId)) { error = "This file has no section for this group."; return false; }
         for (auto& w : c->words) {
             if (!c->primary) { const string one = directAction(w); if (!usual.count(one) || raw[one].count(k)) continue; }
@@ -466,7 +529,8 @@ bool ViceEditor::removeActionRaw(const string& g, const string& key, const strin
         if (!c->primary) { for (auto& w : c->words) removeActionRaw(g, k, directAction(w), d); return d.text() != old; }
         for (int pass = 0; pass < 8; pass++) {
             core::Model m(d); const core::Words parts = m.expand(c->words); bool changed = false;
-            for (auto& name : m.chain(def(g)->stateId)) if (auto* sec = m.section(name)) {
+            auto* at = core::state(def(g)->stateId); if (!at) break;
+            for (auto& name : sectionsOf(m, *at)) if (auto* sec = m.section(name)) {
                 bool own = false;
                 for (auto& b : sec->binds) if (b.key == k) {
                     own = true; vector<string> keep;
@@ -501,6 +565,9 @@ bool ViceEditor::removeActionRaw(const string& g, const string& key, const strin
         if (!hasActionInRow(r, a)) continue;
         if (r.src == core::SOption || r.kind == core::Row::Action) {
             core::Edit e = core::removeRow(d, gd->stateId, k, r); if (e.error.empty()) d = e.doc;
+            if (a == "LOOK_BEHIND" && r.src == core::SNative && r.hidden.empty())   // one row of the file for on foot and vehicles: the others keep the key
+                for (auto* id : {"foot", "car", "motorbike", "bicycle", "boat", "plane", "heli", "passenger"})
+                    if (auto* other = core::state(id); other && string(other->sections[0]) != st->sections[0]) if (core::Edit x = core::addAction(d, id, k, a); x.error.empty()) d = x.doc;
         } else if (r.kind == core::Row::Also) {
             removeFromNative(r.hidden.empty() ? k : r.hidden);
         }
@@ -509,7 +576,7 @@ bool ViceEditor::removeActionRaw(const string& g, const string& key, const strin
     // other actions on the key, then remove the one action the user picked.
     for (int pass = 0; pass < 8; pass++) {
         core::Model m(d); bool changed = false;
-        for (auto& name : m.chain(gd->stateId)) {
+        for (auto& name : sectionsOf(m, *st)) {
             auto* sec = m.section(name); if (!sec) continue;
             for (auto& b : sec->binds) if (b.key == k) {
                 vector<string> keep; bool hit = false;

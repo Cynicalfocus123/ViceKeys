@@ -44,6 +44,7 @@ Double-click **ViceKeys** on the desktop. The editor finds the launcher it was i
 - **Groups:** On foot, Aiming, No gun in hand, Weapon wheel, Parachute, Car, Motorbike, Bicycle, Boat, Plane, Helicopter, Menu, Map, Phone, Minigames, More actions. Every button of the game is in one of them.
 - **Actions / Keyboard layout switch:** **Actions** edits one action and its keys. **Keyboard layout** shows every action on one key.
 - **Keyboard layout:** pick a group, then click a key on the keyboard and mouse picture **or just press it**. The right panel lists every action on that key. Use **Add action**, **Move to another key**, **Unbind key** or **Reset to default**. Every action also has its own **Remove** button. A key can hold as many actions as you like.
+- **Any action in any group:** every group with keys of its own also offers the game's other buttons, for example Look behind in a car. They stand last, under **From other groups**, with the name of the group they come from. Phone and More actions have no keys of their own: what you set there counts everywhere.
 - **Search:** type an action name or a key name.
 - **Set a key:** select an action, click **Add key**, press a key or mouse button. Press **Esc** to cancel.
 - **More than one key:** add as many keys to an action as you want.
@@ -73,9 +74,9 @@ These are the SHA-256 checksums of the files in `dist`, also in `dist/SHA256SUMS
 
 <!-- sha256 -->
 ```
-0d9babd26f37d1b02acea8381a71eab7c4d38ec3269c6b2e9c166af739cb032d *ViceKeys.dll
-30e2e53011d584e89ab3740bc3bf035d4dc1e8cdda3399a352ff944f2908fbec *ViceKeys.exe
-329be76333ff7408937e3171da2e2fba4bfbacb3e64a46137925345bffe2e183 *ViceKeys.zip
+72e3916322520ae41e1aabce5670332c3c4b3a017e2256a36fb8a24745b7cb03 *ViceKeys.dll
+1ca369a47782e03a2429abcbfe002a42cebdb4c9f9939fde1aae87bd752c3b97 *ViceKeys.exe
+0edbfbb30de70d2c5d7856dfae023aa388634c73ac49c62b71104ad6381b054e *ViceKeys.zip
 ```
 <!-- /sha256 -->
 

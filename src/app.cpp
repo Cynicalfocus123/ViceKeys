@@ -295,9 +295,10 @@ void drawActionsPage(HDC dc, App& a, float margin, float bodyY, float bodyH, flo
     RECT rowsR = scrollRowsRect(a, outer);
     int textW = std::max(1, int(rowsR.right - rowsR.left) - a.S(24));
 
-    struct Entry { bool header = false, advanced = false; wstring text; const ActionView* av = nullptr; const SearchHit* hit = nullptr; int h = 0; };
-    vector<Entry> entries; bool addedCommon = false, addedAdvanced = false;
+    struct Entry { bool header = false, advanced = false, lent = false; wstring text; const ActionView* av = nullptr; const SearchHit* hit = nullptr; int h = 0; };
+    vector<Entry> entries; bool addedCommon = false, addedAdvanced = false, addedLent = false;
     auto addHeader = [&](bool adv) { Entry e; e.header = true; e.advanced = adv; e.text = adv ? L"ADVANCED" : L"COMMON"; e.h = a.S(28); entries.push_back(e); };
+    auto addLent = [&] { Entry e; e.header = e.advanced = e.lent = true; e.text = L"FROM OTHER GROUPS"; e.h = a.S(28); entries.push_back(e); };
     auto addAction = [&](const ActionView* av, const SearchHit* hit, bool adv, const wstring& title, const wstring& sub) {
         Entry e; e.advanced = adv; e.av = av; e.hit = hit; e.h = actionKeysHeight(dc, a, title, sub, textW, a.S(64)); entries.push_back(e);
     };
@@ -311,6 +312,7 @@ void drawActionsPage(HDC dc, App& a, float margin, float bodyY, float bodyH, flo
         }
     } else if (cg) {
         for (auto& av : cg->actions) {
+            if (!av.from.empty() && av.keys.empty()) { if (!addedLent) { addLent(); addedLent = true; } addAction(&av, nullptr, true, w(av.label), L"No key set  ·  from " + w(av.from)); continue; }
             bool adv = ViceEditor::commonRank(av.name) < 0;
             if (!adv && !addedCommon) { addHeader(false); addedCommon = true; }
             if (adv && !addedAdvanced) { addHeader(true); addedAdvanced = true; }
@@ -346,14 +348,14 @@ void drawActionsPage(HDC dc, App& a, float margin, float bodyY, float bodyH, flo
                 int labelH = textHeight(dc, w(av.label), on ? a.semibold : a.regular, int(tr.right - tr.left) - a.S(6));
                 label(dc, w(av.label), RECT{ tr.left, tr.top, tr.right, tr.top + labelH }, INK, on ? a.semibold : a.regular, DT_WORDBREAK | DT_LEFT | DT_TOP);
                 wstring keysText; for (auto& k : av.keys) keysText += (keysText.empty() ? L"" : L"   ·   ") + w(keys::label(k));
-                label(dc, av.keys.empty() ? wstring(L"No key set") : keysText, RECT{ tr.left, tr.top + labelH + a.S(3), tr.right, r.bottom - a.S(6) }, av.keys.empty() ? DIM : SOFT, a.small, DT_WORDBREAK | DT_LEFT | DT_TOP);
+                label(dc, !av.keys.empty() ? keysText : av.from.empty() ? wstring(L"No key set") : L"No key set  ·  from " + w(av.from), RECT{ tr.left, tr.top + labelH + a.S(3), tr.right, r.bottom - a.S(6) }, av.keys.empty() ? DIM : SOFT, a.small, DT_WORDBREAK | DT_LEFT | DT_TOP);
                 addHot(a, r, L"act:" + w(av.name));
             }
         }
         y += e.h;
     }
     SelectClipRgn(dc, nullptr); DeleteObject(clip);
-    if (entries.empty()) label(dc, searching ? L"No actions or keys match that search." : L"No actions in this group.", RECT{ rowsR.left + a.S(12), rowsR.top + a.S(16), rowsR.right - rowsR.left - a.S(24), a.S(26) }, DIM, a.regular, DT_SINGLELINE | DT_VCENTER | DT_LEFT);
+    if (entries.empty()) label(dc, searching ? L"No actions or keys match that search." : L"No actions in this group.", RECT{ rowsR.left + a.S(12), rowsR.top + a.S(16), rowsR.right - a.S(12), rowsR.top + a.S(42) }, DIM, a.regular, DT_SINGLELINE | DT_VCENTER | DT_LEFT);
     drawScrollZone(dc, a, outer, SCROLL_ACTIONS, totalH, a.S(64));
 
     RECT detail = a.R(detailX, bodyY, detailW, bodyH); roundBox(dc, detail, CARD, EDGE, a.S(11));
@@ -601,8 +603,8 @@ void drawPresetsPage(HDC dc, App& a, float margin, float bodyY, float bodyH, flo
     }
     SelectClipRgn(dc, nullptr); DeleteObject(clip);
     if (a.ed.presetViews.empty()) {
-        label(dc, L"No presets yet.", RECT{ rowsR.left + a.S(20), rowsR.top + a.S(60), rowsR.right - rowsR.left - a.S(40), a.S(30) }, INK, a.heading, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
-        label(dc, L"Save your current keys as a preset, then use it whenever you want this layout back.", RECT{ rowsR.left + a.S(20), rowsR.top + a.S(94), rowsR.right - rowsR.left - a.S(40), a.S(24) }, SOFT, a.small, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_END_ELLIPSIS);
+        label(dc, L"No presets yet.", RECT{ rowsR.left + a.S(20), rowsR.top + a.S(60), rowsR.right - a.S(20), rowsR.top + a.S(90) }, INK, a.heading, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
+        label(dc, L"Save your current keys as a preset, then use it whenever you want this layout back.", RECT{ rowsR.left + a.S(20), rowsR.top + a.S(94), rowsR.right - a.S(20), rowsR.top + a.S(118) }, SOFT, a.small, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_END_ELLIPSIS);
     }
     drawScrollZone(dc, a, outer, SCROLL_PRESETS, totalH, a.S(80));
 }
@@ -734,13 +736,13 @@ void drawPicker(HDC dc, App& a, float dx, float dy, float dw, float dh) {
             RECT lr{ r.left + a.S(11), r.top + a.S(7), r.right - a.S(162), r.bottom - a.S(6) };
             int lh = textHeight(dc, w(av->label), a.regular, std::max(1, int(lr.right - lr.left) - a.S(4)));
             label(dc, w(av->label), RECT{ lr.left, r.top + (h - lh) / 2, lr.right, r.top + (h - lh) / 2 + lh }, has ? DIM : INK, a.regular, DT_WORDBREAK | DT_LEFT | DT_TOP);
-            label(dc, has ? L"Already on this key" : ViceEditor::commonRank(av->name) >= 0 ? L"Common" : L"Advanced", RECT{ r.right - a.S(156), r.top, r.right - a.S(12), r.bottom }, has ? SOFT : ViceEditor::commonRank(av->name) >= 0 ? ORANGE_LIGHT : DIM, a.small, DT_SINGLELINE | DT_VCENTER | DT_RIGHT);
+            label(dc, has ? wstring(L"Already on this key") : !av->from.empty() ? L"From " + w(av->from) : ViceEditor::commonRank(av->name) >= 0 ? wstring(L"Common") : wstring(L"Advanced"), RECT{ r.right - a.S(156), r.top, r.right - a.S(12), r.bottom }, has ? SOFT : av->from.empty() && ViceEditor::commonRank(av->name) >= 0 ? ORANGE_LIGHT : DIM, a.small, DT_SINGLELINE | DT_VCENTER | DT_RIGHT);
             if (!has) addHot(a, r, L"pick:" + w(av->name));
         }
         y += h + gap;
     }
     SelectClipRgn(dc, nullptr); DeleteObject(clip);
-    if (list.empty()) label(dc, L"No action in this list matches. Try another word, or another list on the left.", RECT{ rowsR.left + a.S(10), rowsR.top + a.S(16), rowsR.right - rowsR.left - a.S(20), a.S(24) }, DIM, a.small, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_END_ELLIPSIS);
+    if (list.empty()) label(dc, L"No action matches. Try another word.", RECT{ rowsR.left + a.S(10), rowsR.top + a.S(16), rowsR.right - a.S(10), rowsR.top + a.S(40) }, DIM, a.small, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_END_ELLIPSIS);
     drawScrollZone(dc, a, outer, SCROLL_PICKER, totalH, a.S(52));
     button(dc, a, dx + dw - 22 - 96, dy + dh - 50, 96, 36, L"Cancel", L"dlg:cancel");
 }

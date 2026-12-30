@@ -1,4 +1,4 @@
-# Makes the release page of the version in package/version.py once its tag (v0.12) is pushed, with the files in dist/.
+# Makes the release page of the version in package/version.py once its tag (v0.2) is pushed, with the files in dist/.
 # It also looks after each push to main, and does nothing when the page is there already.
 name: release
 on:
@@ -21,4 +21,4 @@ jobs:
           if gh release view "$tag" > /dev/null 2>&1; then echo "$tag is there already"; exit 0; fi
           if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > /dev/null 2>&1; then echo "no tag $tag yet"; exit 0; fi
           (cd dist && sha256sum -c SHA256SUMS.txt)
-          gh release create "$tag" dist/ViceKeys.zip dist/ViceKeys.dll dist/ViceKeys.exe dist/SHA256SUMS.txt --verify-tag --title "ViceKeys $tag" --notes-file RELEASE_NOTES.md --prerelease
+          gh release create "$tag" dist/ViceKeys.zip dist/ViceKeys.dll dist/ViceKeys.exe dist/SHA256SUMS.txt --verify-tag --title "ViceKeys $tag" --notes-file RELEASE_NOTES.md --latest

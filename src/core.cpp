@@ -416,6 +416,10 @@ View stateView(const Model& m, const State& st) {
     View v{&st, {}};
     auto in = [&](const string& c) { return hasClass(st, c); };
     for (auto& n0 : m.native) { Native n = n0; n.words.clear(); for (auto& w : n0.words) if (countsIn(st.id, n0.key, actionOf(w))) n.words.push_back(w);
+      if (in("vehicle") && !in("foot") && n.ctx == "foot") {   // the game looks behind on this key in vehicles too, wherever its row stands
+          Words both; for (auto& w : n.words) if (actionOf(w) == "LOOK_BEHIND") both.push_back(w);
+          if (!both.empty()) { n.words = both; n.ctx = "vehicle"; }
+      }
       for (auto& p : nativeParts(n, in)) {
         auto& slot = v.keys[n.key];
         auto it = std::find_if(slot.begin(), slot.end(), [&](Control& c) { return c.id == p.id; });

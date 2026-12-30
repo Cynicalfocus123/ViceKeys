@@ -8,7 +8,7 @@
 #include "store.hpp"
 
 struct ActionView {
-    std::string group, name, label, description;
+    std::string group, name, label, description, from;   // from: the list an action is borrowed from, "" for the list's own
     std::vector<std::string> keys;
 };
 struct GroupView {
@@ -137,7 +137,11 @@ private:
     bool removeKeyRaw(const std::string& g, const std::string& action, const std::string& key, core::Doc& d);
     std::map<std::string, std::set<std::string>> keysForGroup(const core::Doc& d, const std::string& g) const;       // the rows of the window
     std::map<std::string, std::set<std::string>> rawKeysForGroup(const core::Doc& d, const std::string& g) const;    // the game's own actions
+    std::map<std::string, std::set<std::string>> borrowedKeys(const core::Doc& d, const std::string& g) const;      // keys the player gave to actions of other lists
+    const std::map<std::string, std::string>& everyAction() const;   // every button of the game, with the list it belongs to
     std::set<std::string> actionsForGroup(const core::Doc& d, const std::string& g) const;
+    std::set<std::string> actionsForGroup(const std::map<std::string, std::set<std::string>>& keys, const std::string& g) const;
+    const std::map<std::string, std::set<std::string>>& usualKeys(const std::string& g) const;
     const std::set<std::string>& otherActions() const;
     std::set<std::string> defaultActions(const std::string& g) const;
     std::string groupSection(const std::string& g) const;
