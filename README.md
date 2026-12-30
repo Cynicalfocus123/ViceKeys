@@ -1,41 +1,70 @@
 # ViceKeys
 
-**ViceKeys is a keybind system for GTA 6 on PC, made for the latest Darner build (v2026.12.28.01). Other builds will be coming
-soon.** It plays your keyboard and mouse, and shows every key in a window inside the game, where you can change it. Single player
-only. It doesn't need truekeys.
+ViceKeys is our keybind mod for GTA 6 on PC, played through the Darner launcher. It has two parts:
 
-**[Download ViceKeys.zip](https://github.com/Cynicalfocus123/ViceKeys/raw/main/dist/ViceKeys.zip)**
+- **ViceKeys.dll** goes in Darner's `mods` folder. It has no window and draws nothing. It plays your keys in every game screen, using Darner's own per-run switch `DARNER_PC_CONTROLS=external`.
+- **ViceKeys.exe** is a normal desktop editor. Double-click it to change `vicekeys.ini` in the charcoal/orange window, with action groups, multiple keys per action, undo/redo, search, import/export and safety checks.
 
-- Every state: on foot, aiming, no gun, weapon wheel, car, motorbike, bicycle, boat, helicopter, plane, passenger, menus, map
-- Drag a key to move it, press a new key, set an action, delete, undo, and swap when a key is in use
-- Search across every key and action, in every tab, also with a Thai keyboard
-- Presets, backups, three color themes, and your own `.ini` files
+ViceKeys does not edit `native\bindings.ini` or any other Darner-owned file. It only adds its own files to the mods folder. The DLL sets `DARNER_PC_CONTROLS=external` for the running process only.
 
 ## Install
 
-You need ViceHook 0.37.0 or newer in your emulator's mods folder.
-
 1. Close the game.
-2. Download `ViceKeys.zip`, right-click it, choose **Extract All**, and open the new folder.
-3. Double-click `Install.bat`. It looks for your emulators and opens a window. Pick yours and click **Install**.
-4. Start the game the way you always do. Press **-** (right of 0) in the world to open the keys.
+2. Right-click `ViceKeys.zip`, choose **Extract All**, and open the extracted folder.
+3. Double-click `Install.bat`. It finds `%LOCALAPPDATA%\darner\mods`, checks the SHA-256 checksums, copies `ViceKeys.dll` to the mods folder, copies the editor to `mods\ViceKeys\ViceKeys.exe`, and makes a **ViceKeys** desktop shortcut.
+4. Start the game as usual. Use the desktop shortcut whenever you want to change keys.
 
-If you have truekeys, it is taken out and kept in a backup. **Put truekeys back** in the window returns it.
+If Darner is installed somewhere else, the installer asks for its mods folder. You need ViceHook 0.37.0 or newer in that folder.
 
-By hand: copy `ViceKeys.dll` to `%LOCALAPPDATA%\darner\mods`, next to `ViceHook.dll`. For the other emulators, put it next to their
-`ViceHook.dll` as `ViceKeys.asi`. Darner doesn't read the `plugins` folder.
+`DARNER_PC_CONTROLS=external` tells Darner that another program owns keyboard and mouse input. This is the part the fake game cannot prove: **test that Darner actually releases keyboard and mouse control in the real game** and that its menus do not react twice.
 
-## Your own .ini file
+## What the DLL does
 
-**Import**, then **Export my keys to edit**, saves your keys in `Documents\ViceKeys`, with `Keys and actions.txt`, a list of every key and
-action. Change the file, then **Import** it: your keys follow it right away, and lines with a mistake are shown. A few lines are enough:
+- Plays the keyboard and mouse in the start menu, loading, world, pause, map and phone screens.
+- Keeps working through script pauses and a 300 ms script freeze by polling keys and mouse input in the input hook.
+- Handles mouse wheel and the hidden weapon-wheel mapping.
+- Supplies mouse camera and aiming using `getMouseState`, with `mouse_camera`, `mouse_sensitivity`, `mouse_aim_sensitivity` and `invert_y` in `[options]` of `vicekeys.ini`.
+- Reloads `vicekeys.ini` while the game is running, without a game restart.
+- Polls mapping checks twice a second and checks immediately when the game starts or ends a mapping rebuild.
+- Logs its own hook time, excluding the game's original input update but including `sourceLookupDispatch`. The test limit is 1 ms.
 
-```ini
-[foot]
-Y = JUMP
-```
+The DLL has no in-game window and no in-game key window. The editor is a separate `ViceKeys.exe`.
 
-Everything ViceKeys keeps is in `mods\ViceKeys`: `vicekeys.ini`, `presets`, `backups` and `vicekeys.log`.
+## The editor
+
+Double-click **ViceKeys** on the desktop. The editor looks for Darner and `vicekeys.ini` by itself; if it cannot find them, it asks you to choose the folder.
+
+- **Groups:** On foot, Aiming, Car, Motorbike, Bicycle, Boat, Plane, Helicopter, Menu, Map, Phone.
+- **Search:** type an action name or a key name.
+- **Set a key:** select an action, click **Add key**, press a key or mouse button. Press **Esc** to cancel.
+- **More than one key:** add as many keys to an action as you want.
+- **Delete a key:** click the **×** on the key chip.
+- **Undo / Redo:** toolbar buttons and `Ctrl+Z` / `Ctrl+Y`.
+- **Reset:** reset one action in its panel, or **Reset all** in the toolbar.
+- **Duplicate key warning:** if a key is already used in that group, choose **Move action here**, **Keep both actions** or **Cancel**.
+- **Files:** **Save**, **Save as**, **Import** and **Export** for `.ini` files.
+- **Import safety:** Import checks the file first and shows what is wrong. A bad file changes nothing. A good file is imported only after a backup of your current keys is made.
+- **Unsaved changes:** closing with unsaved changes asks whether to save.
+
+Your keys and settings live in `mods\ViceKeys\vicekeys.ini`. Backups are in `mods\ViceKeys\backups`.
+
+## Real-game tests still needed
+
+The fake-game tests prove the hook paths, file reload, screen states, mouse input and editor save path. They do not prove anything about the real Darner build. After installing, check these by hand:
+
+1. **Darner switch:** Start the game with the mod installed. In the log (`mods\ViceKeys\vicekeys.log`) check for `DARNER_PC_CONTROLS=external` / `Darner isolation`. Confirm the start menu, loading, pause, map and phone accept only ViceKeys' keys, and that Darner's menu keys do not also react.
+2. **Every screen:** Use the mouse wheel and navigation keys in the start menu, loading screen, pause menu, map and phone. Return to the start menu and repeat.
+3. **World movement:** Hold W, A, S, D, Space and Enter on foot. Move, jump, look behind and release cleanly.
+4. **Pause and freeze:** Hold a key, let the game pause or stutter, and confirm it does not stick. Use the pause menu to move, accept and go back.
+5. **Alt+Tab:** Hold a key, Alt+Tab away, come back and release it. Confirm actions stop and restart cleanly.
+6. **Mouse camera and aiming:** Move the mouse on foot, aim (right mouse), move the mouse while aiming, and test `invert_y = on` and a lower `mouse_sensitivity` in `vicekeys.ini`. Check the camera does not double-move because of Darner.
+7. **Mouse wheel and weapon wheel:** Scroll in menus and the map, hold the weapon wheel key and scroll. Confirm the hidden wheel mapping keeps the wheel open and does not shoot.
+8. **Mapping rebuild:** Drive, enter/leave vehicles, open the weapon wheel, and check `vicekeys.log` for immediate rebinding after a mapping rebuild.
+9. **Live reload:** With the game running, use the editor to add a key, save, and confirm the new key works without restarting.
+10. **Focus keys:** Hold F14 and F24 together and confirm focus mode works, then releases.
+11. **Editor files:** Save, Save as, Export and Import a real `.ini` copy. Try a deliberately bad file and confirm nothing changes and backups exist.
+
+If `DARNER_PC_CONTROLS=external` is not honoured by your Darner build, Darner's keys and ViceKeys' keys may both act. Send `vicekeys.log` from that run.
 
 ## Check your download
 
@@ -43,32 +72,28 @@ These are the SHA-256 checksums of the files in `dist`, also in `dist/SHA256SUMS
 
 <!-- sha256 -->
 ```
-fd2f9f02736921d17b80947264da0b5c1f697addc0bbc48d0881f3728fc8f7eb *ViceKeys.dll
-dc1770a73666ca09aac6bbff56c765df77e625c12ef39b5483784fce431b59d8 *ViceKeys.zip
+01441fcbd50e15bb7720152e426ee35a596745638a175e0f4dcef4360160b1b0 *ViceKeys.dll
+d02f984dca53fb4ad42a644b856f8afe33a565b4ef089b0dec32c9192df5bf94 *ViceKeys.exe
+44e79004f5e74be5c16bc3afbe226570d2767c1df22de6c3df05e85eff89c5c5 *ViceKeys.zip
 ```
 <!-- /sha256 -->
 
-In PowerShell: `(Get-FileHash ViceKeys.zip).Hash`. Capital and small letters don't matter. If the rest differs, don't use the file.
-
-## Not working yet
-
-- The radio menu and radio station keys, and the trigger pressure meter
-- Weapon slots 1 to 9 and the wheel are a first try. The weapon wheel (Tab) is the safe way
-- In menus, the map, the phone and shops, the emulator's own keys play. In Darner they follow the Menus tab
-
-## Tested
-
-| Where | What |
-|---|---|
-| On the desktop | 1,226 checks: every key in English (US) and Thai, what each state sends, the window used with mouse and keyboard, own `.ini` files. The DLL in a stand-in for the game, and the installer on made-up folders |
-| In the real game (Darner) | An early version loaded without truekeys and its window opened. Whether the game takes the actions is not tested yet |
-| larp, VODKA and others | Not tested in the game |
+In PowerShell: `(Get-FileHash ViceKeys.zip).Hash`. Capital and small letters do not matter. If the checksums differ, do not use the file.
 
 ## Build
 
-`pip install ziglang`, then `./build.sh` (Git Bash). It makes `dist/ViceKeys.dll`, `dist/ViceKeys.zip` and their checksums.
+Requirements: Python 3, `pip install ziglang`, and a shell that can run `build.sh` (Git Bash on Windows). Then run:
+
+```sh
+./build.sh
+```
+
+It builds `dist/ViceKeys.dll`, `dist/ViceKeys.exe`, `dist/ViceKeys.zip`, and `dist/SHA256SUMS.txt`, and updates the checksum block above. Test programs are built and run with `test\run.ps1` in PowerShell.
+
+## Tests
+
+`test\run.ps1` builds and runs the editor tests and the fake-game tests as Darner. The fake game supplies ViceHook's input-update hook, the game's action rows, mouse state, state changes and mapping rebuilds. It does not prove the real Darner switch or the real game's action layout.
 
 ## License
 
-GPL-3.0, see `LICENSE`. The key layout format and editor, the action list, and the second way of sending an action come from
-[truekeys](https://github.com/FiveNine/truekeys) (GPL-3.0). No truekeys file is needed.
+GPL-3.0. See `LICENSE`. Attribution for the reference key-layout work is in `NOTICE.txt`.

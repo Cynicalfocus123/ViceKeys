@@ -1,4 +1,4 @@
-// See keys.hpp. GPL-3.0. The names are those of truekeys.ini, so an old layout can be read.
+// See keys.hpp. GPL-3.0. The names are those of vicekeys.ini.
 #include "keys.hpp"
 #include <algorithm>
 #include <cstdio>

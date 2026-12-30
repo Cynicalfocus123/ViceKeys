@@ -1,5 +1,5 @@
 // The key layout (vicekeys.ini): reading, what each key does, and edits that keep every other line as it was.
-// Ported to C++ from the truekeys installer's editor (github.com/ClearW0lf / FiveNine truekeys, GPL-3.0). GPL-3.0.
+// Ported to C++ from the reference key-layout editor (GPL-3.0). See NOTICE.txt for attribution.
 #pragma once
 #include <algorithm>
 #include <functional>
@@ -25,7 +25,7 @@ const Action* findAction(const string& name);
 
 string upper(string s);
 string canonKey(const string& name);  // "" when the game wouldn't know it
-bool internalKey(const string& k);    // F13 to F24: no keyboard has them, truekeys uses them as slots
+bool internalKey(const string& k);    // F13 to F24: no keyboard has them; the reference layout uses them as slots
 string keyLabel(const string& k);
 
 struct Line {

@@ -7,6 +7,10 @@ tap_ms = 120
 hold_ms = 220
 pressure_key = LAlt
 wheel_ms = 120
+mouse_camera = on
+mouse_sensitivity = 8.0
+mouse_aim_sensitivity = 5.0
+invert_y = off
 
 [native]
 # On foot
@@ -379,8 +383,8 @@ WheelUp = key:Up
 WheelDown = key:Down
 
 [map : -]
-WheelUp =
-WheelDown =
+WheelUp = key:Up
+WheelDown = key:Down
 Mouse3 = key:R
 Mouse4 = key:F13
 Mouse5 = key:E

@@ -1,4 +1,4 @@
-// See core.hpp. GPL-3.0, ported from the truekeys editor (github.com/FiveNine/truekeys, GPL-3.0).
+// See core.hpp. GPL-3.0, ported from the reference key-layout editor (GPL-3.0).
 #include "core.hpp"
 #include "keys.hpp"
 #include <cstdlib>
@@ -346,6 +346,12 @@ static std::vector<Part> nativeParts(const Native& n, const std::function<bool(c
 }
 // In the air the mouse buttons fly: what they do in cars (shoot, aim) doesn't count there.
 bool countsIn(const string& state, const string& key, const string& action) {
+    if (state == "menu" || state == "map") {
+        const string a = upper(action);
+        if (starts(a, "FRONTEND_") || starts(a, "GAME_MENU_") || starts(a, "SHOP_MENU_") || starts(a, "MAP_MENU_") || starts(a, "CELLPHONE_") || starts(a, "PHONE_") || starts(a, "RADIAL_MENU_")) return true;
+        static const std::set<string> also = {"SELECT_RADAR_MODE", "MAINTAIN_RADAR_MODE", "REVEAL_HUD", "SKIP_CUTSCENE", "FEED_MESSAGE_START", "FEED_MESSAGE_ACCEPT", "FEED_MESSAGE_BACK", "FEED_MESSAGE_REJECT", "CONTEXT_A", "CONTEXT_B"};
+        return also.count(a) != 0;
+    }
     if ((state != "heli" && state != "plane") || !starts(key, "Mouse")) return true;
     static const std::set<string> car = {"ATTACK", "DRAW_WEAPON", "AIM", "VEH_ATTACK", "VEH_CAR_ATTACK", "VEH_PASSENGER_ATTACK", "VEH_BOAT_ATTACK", "VEH_AIM", "VEH_CAR_AIM", "VEH_PASSENGER_AIM", "VEH_BOAT_AIM", "VEH_ARTICULATED_ARM_ATTACHMENT"};
     return !car.count(upper(action));

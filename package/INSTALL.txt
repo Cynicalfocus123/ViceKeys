@@ -1,57 +1,81 @@
 VICEKEYS
-A keybind system for GTA 6 on PC, made for the latest Darner build (v2026.12.28.01).
-larp, VODKA and other emulators can be picked too, but are not tested yet. Single player only.
+A keybind mod and a desktop keybind editor for GTA 6 on PC through the Darner launcher.
+
+ViceKeys has two parts:
+  ViceKeys.dll  runs in the game. It has no window and draws nothing.
+  ViceKeys.exe  is the normal desktop editor. It changes vicekeys.ini.
+
+ViceKeys does not edit Darner's native\bindings.ini or any other Darner-owned file. The DLL tells
+Darner that another program owns the keyboard for this run by setting DARNER_PC_CONTROLS=external.
 
 
 INSTALL
 1. Close the game.
-2. Right-click ViceKeys.zip, choose "Extract All", and open the new folder. Don't run it from inside the ZIP.
-3. Double-click Install.bat. It looks for your emulators and then opens a window.
-4. Pick your emulator and click Install. If yours isn't in the list, click Browse and pick its folder.
-5. Start the game the way you always do.
+2. Right-click ViceKeys.zip, choose "Extract All", and open the new folder.
+3. Double-click Install.bat.
+4. It finds %LOCALAPPDATA%\darner\mods, copies ViceKeys.dll there, copies the editor to
+   mods\ViceKeys\ViceKeys.exe, and makes a "ViceKeys" shortcut on your desktop.
+5. If Darner is somewhere else, pick its mods folder when the installer asks.
+6. Start the game the way you always do.
+7. Double-click the ViceKeys desktop shortcut to change your keys.
 
-You need ViceHook 0.37.0 or newer in the emulator's mods folder: https://github.com/0x000NULL/vicehook
-The install window says so if it is missing.
-If you have truekeys, it is taken out and kept in a backup. "Put truekeys back" in the window returns it.
-
-
-BY HAND
-Darner loads mods from its own mods folder, not from the folder with the game's files:
-    %LOCALAPPDATA%\darner\mods
-Copy ViceKeys.dll from the "files" folder there, next to ViceHook.dll. For the other emulators, put it next to their
-ViceHook.dll and rename it to ViceKeys.asi.
+The install window checks the SHA-256 of both files and refuses to install a damaged download.
+You need ViceHook 0.37.0 or newer in the mods folder.
 
 
-USE
-Press - (minus, right of 0) in the game to open and close the window. It works once you are in the world.
-Move       drag a key onto another key. If that key is in use, you can swap the two
-Push       click a key, "Press new key", then press any key or mouse button, or turn the wheel
-Set        click a key, "Set action", and pick what it should do
-Delete     "Delete", the Delete key, or drag it to "Drop here to delete"
-Save       "Save changes". It works right away
-Search     just type: it looks through every key and action in every tab
+USING THE EDITOR
+  Double-click ViceKeys on the desktop. It finds Darner and vicekeys.ini by itself; if it cannot,
+  it asks you to choose the folder.
+
+  Groups       On foot, Aiming, Car, Motorbike, Bicycle, Boat, Plane, Helicopter, Menu, Map, Phone
+  Search       Type an action name or a key name.
+  Set a key    Click an action, click "Add key", then press a key or mouse button. Esc cancels.
+  More keys    Add as many keys to one action as you want.
+  Delete       Click the × on a key chip.
+  Undo / Redo  Toolbar buttons, Ctrl+Z and Ctrl+Y.
+  Reset        Reset one action in its panel, or Reset all in the toolbar.
+  Duplicate    If a key is already used in that group, choose Move action here, Keep both actions
+               or Cancel.
+  Save         Saves vicekeys.ini. A backup of the old keys is made first.
+  Save as      Saves the keys to another .ini path.
+  Import       Checks the .ini before changing anything. A bad file shows what is wrong and changes
+               nothing. A good file is imported after a backup of your current keys.
+  Export       Writes your current keys to an .ini file.
+  Closing      If changes are unsaved, ViceKeys asks whether to save them.
+
+Your keys and settings are in mods\ViceKeys\vicekeys.ini. Backups are in mods\ViceKeys\backups.
 
 
-YOUR OWN .INI FILE
-1. Import, then "Export my keys to edit". It saves your keys in Documents\ViceKeys,
-   with "Keys and actions.txt", a list of every key and action.
-2. Change it in Notepad and save. You can also make a new file with only the lines you want to change:
-       [foot]
-       Y = JUMP
-3. Import, and pick your file. Your keys follow it right away. Lines with a mistake are shown.
+MOUSE CAMERA
+The DLL provides mouse camera and aiming because Darner does not do it while external input owns
+the keyboard. The [options] section of vicekeys.ini has:
+
+  mouse_camera = on
+  mouse_sensitivity = 8.0
+  mouse_aim_sensitivity = 5.0
+  invert_y = off
+
+Set invert_y = on, or lower either sensitivity number, then Save in the editor or edit the file.
+The game reloads the file without a restart.
 
 
-NOT WORKING YET
-The radio menu (Q, and the comma and full stop keys) and the trigger pressure meter (Alt).
-
-
-IF SOMETHING IS WRONG
-Settings > Playing > Off gives the keys back to the emulator.
-The log is ViceKeys\vicekeys.log in the mods folder.
+REAL-GAME CHECKS
+The fake-game tests do not prove how the real Darner build reacts. After installing, check:
+1. The start menu, loading screen, world, pause menu, map and phone respond and Darner's own keys
+   do not react a second time.
+2. W, A, S, D, Space, Enter and release work on foot.
+3. Mouse camera, aiming, invert_y and sensitivity feel right.
+4. Mouse wheel works in menus, the map and the weapon wheel.
+5. A 300 ms freeze or pause does not leave keys stuck.
+6. Holding a key, Alt+Tab, returning and releasing does not stick.
+7. Adding a key in the editor and saving reaches the running game without a restart.
+8. F14 and F24 held together for focus mode.
+9. If DARNER_PC_CONTROLS=external is not honoured, send mods\ViceKeys\vicekeys.log.
 
 
 REMOVE
-Close the game, run Install.bat, pick your emulator and click Uninstall.
+Close the game. Run Install.bat again, or remove ViceKeys.dll from the mods folder, the
+mods\ViceKeys folder, and the ViceKeys desktop shortcut. Your settings stay until you remove the
+ViceKeys folder.
 
-
-GPL-3.0, see files\LICENSE.txt. Source: https://github.com/Cynicalfocus123/ViceKeys
+GPL-3.0. See LICENSE.txt. Attribution is in NOTICE.txt.

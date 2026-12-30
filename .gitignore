@@ -5,3 +5,9 @@
 *.pdb
 *.lib
 /preview/
+/test/artifacts/
+/test/*.exe
+/test/*.dll
+/.zig-cache/
+/.zig-global/
+/.pip-temp/

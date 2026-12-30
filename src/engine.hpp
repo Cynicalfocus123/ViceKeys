@@ -10,7 +10,7 @@
 class Engine {
 public:
     struct Now { std::string state = "foot"; bool gun = true; };
-    struct Out { std::map<std::string, float> actions; std::vector<std::string> weapons; };   // weapons: "3", "next", "prev"
+    struct Out { std::map<std::string, float> actions; std::vector<std::string> weapons; std::set<std::string> nativeKeys; };   // weapons: "3", "next", "prev"; nativeKeys are [native] keys to press in the game
     void load(const core::Model& m);
     Out step(const std::set<std::string>& down, const Now& at, uint64_t now);
     void letGo() { keys.clear(); toggles.clear(); layers.clear(); }

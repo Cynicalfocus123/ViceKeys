@@ -1,4 +1,4 @@
-// See engine.hpp. GPL-3.0. What the words mean follows truekeys' key file (github.com/FiveNine/truekeys, GPL-3.0).
+// See engine.hpp. GPL-3.0. What the words mean follows the reference key-layout format.
 #include "engine.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -21,7 +21,10 @@ void Engine::arrange(const std::set<string>& down) {
     order.clear(); auto add = [&](const string& n) { if (sections.count(n) && std::find(order.begin(), order.end(), n) == order.end()) order.push_back(n); };
     for (auto& l : layers) add(l);
     if (last.state == "foot") { if (down.count(aimKey)) add("aim"); if (!last.gun) add("melee"); }
-    auto s = sections.find(last.state); if (s != sections.end()) for (auto& n : s->second.chain) add(n); else add("vehicle"), add("common");
+    auto s = sections.find(last.state);
+    if (last.state == "map") { add("map"); add("menu"); }
+    else if (s != sections.end()) for (auto& n : s->second.chain) add(n);
+    else add("vehicle"), add("common");
 }
 const Words* Engine::find(const string& key, string* section) const {
     for (auto& n : order) { auto& k = sections.at(n).keys; auto i = k.find(key); if (i != k.end()) { if (section) *section = n; return &i->second; } }
@@ -43,7 +46,7 @@ bool Engine::active(string& w, const Press& p, const string& key, uint64_t now, 
 }
 void Engine::run(const string& word, float value, Out& o, std::map<string, float>& mine, std::vector<string>& next, int depth) {
     if (depth > 4) return;
-    if (starts(word, "key:")) { auto i = native.find(core::canonKey(word.substr(4))); if (i != native.end()) for (auto& w : i->second) run(w, value, o, mine, next, depth + 1); return; }
+    if (starts(word, "key:")) { const string k = core::canonKey(word.substr(4)); auto i = native.find(k); if (i != native.end()) { o.nativeKeys.insert(k); for (auto& w : i->second) run(w, value, o, mine, next, depth + 1); } return; }
     if (starts(word, "pad:")) { run("@" + word.substr(4), value, o, mine, next, depth + 1); return; }
     if (starts(word, "@")) { auto i = groups.find(core::upper(word.substr(1))); if (i != groups.end()) for (auto& w : i->second) run(w, value, o, mine, next, depth + 1); return; }
     if (starts(word, "layer:")) { if (can(word)) next.push_back(word.substr(6)); return; }
@@ -66,6 +69,7 @@ Engine::Out Engine::step(const std::set<string>& down, const Now& at, uint64_t n
         auto& p = i->second; if (!p.up && !down.count(i->first)) p.up = now;
         std::map<string, float> mine;   // one key counts once for an action, different keys add up
         if (!p.up) for (auto& w : p.native) run(w, 1, o, mine, next, 0);
+        if (!p.up && !p.native.empty()) o.nativeKeys.insert(i->first);
         for (auto w : p.own) if (!starts(w, "weapon:") && active(w, p, i->first, now, fresh.count(i->first))) run(w, 1, o, mine, next, 0);
         for (auto& m : mine) o.actions[m.first] += m.second;
         i = p.up && now - p.up > 7000 ? keys.erase(i) : std::next(i);
