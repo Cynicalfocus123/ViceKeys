@@ -3,7 +3,7 @@
 ViceKeys is our keybind mod for GTA 6 on PC, played through the Darner launcher. It has two parts:
 
 - **ViceKeys.dll** goes in Darner's `mods` folder. It has no window and draws nothing. It plays your keys in every game screen, using Darner's own per-run switch `DARNER_PC_CONTROLS=external`.
-- **ViceKeys.exe** is a normal desktop editor. Double-click it to change `vicekeys.ini` in the charcoal/orange window, with action groups, multiple keys per action, undo/redo, search, import/export and safety checks.
+- **ViceKeys.exe** is a normal desktop editor. Double-click it to change `vicekeys.ini` in the charcoal/orange window, with an Actions/Keys switch, presets, import previews, mouse settings, multiple keys per action, undo/redo, search, import/export and safety checks.
 
 ViceKeys does not edit `native\bindings.ini` or any other Darner-owned file. It only adds its own files to the mods folder. The DLL sets `DARNER_PC_CONTROLS=external` for the running process only.
 
@@ -35,15 +35,20 @@ The DLL has no in-game window and no in-game key window. The editor is a separat
 Double-click **ViceKeys** on the desktop. The editor looks for Darner and `vicekeys.ini` by itself; if it cannot find them, it asks you to choose the folder.
 
 - **Groups:** On foot, Aiming, Car, Motorbike, Bicycle, Boat, Plane, Helicopter, Menu, Map, Phone.
+- **Actions / Keys switch:** **Actions** edits one action and its keys. **Keys** shows every action on one key.
+- **Keys view:** pick a group, then click a key on the keyboard and mouse picture **or just press it**. The right panel lists every action on that key. Use **Add action**, **Move to another key**, **Unbind key** or **Reset to default**. Every action also has its own **Remove** button. A key can hold as many actions as you like.
 - **Search:** type an action name or a key name.
 - **Set a key:** select an action, click **Add key**, press a key or mouse button. Press **Esc** to cancel.
 - **More than one key:** add as many keys to an action as you want.
 - **Delete a key:** click the **×** on the key chip.
 - **Undo / Redo:** toolbar buttons and `Ctrl+Z` / `Ctrl+Y`.
 - **Reset:** reset one action in its panel, or **Reset all** in the toolbar.
-- **Duplicate key warning:** if a key is already used in that group, choose **Move action here**, **Keep both actions** or **Cancel**.
+- **Duplicate key warning:** if a key is already used in that group, **Keep both** is the main button. The other button reads **Remove from the other N actions** with the real count, and the dialog lists the first three actions followed by “and N more”. Removing takes the key off **all** of its other actions in that group.
+- **Common actions first:** movement, sprint, jump, crouch, aim, shoot, reload, enter vehicle, weapon wheel, phone and map are listed first under **Common**. Everything else, including unnamed game actions, sits under **Advanced**.
+- **Presets:** the **Presets** page lists your presets and marks the one in use as **IN USE** (or **MODIFIED** after you change its keys). Use **Use**, **Save current keys as preset**, **Rename**, **Delete**, **Import** and **Export**. Using a preset saves and backs up your current keys first. Undo also restores saved, renamed or deleted presets.
+- **Import preview:** **Import** asks for a file, then shows its name, how many keys will change and any problems found. Choose **Use now**, **Save as preset** or **Cancel**. A file with problems cannot be used, and nothing changes until you choose **Use now** (which backs up your current keys first).
+- **Mouse settings:** the **Mouse settings** page edits mouse sensitivity, aim sensitivity and **Invert Y**. The values are stored in `[options]` of `vicekeys.ini`, use the same Undo history as key changes, and are saved with **Save**.
 - **Files:** **Save**, **Save as**, **Import** and **Export** for `.ini` files.
-- **Import safety:** Import checks the file first and shows what is wrong. A bad file changes nothing. A good file is imported only after a backup of your current keys is made.
 - **Unsaved changes:** closing with unsaved changes asks whether to save.
 
 Your keys and settings live in `mods\ViceKeys\vicekeys.ini`. Backups are in `mods\ViceKeys\backups`.
@@ -62,7 +67,7 @@ The fake-game tests prove the hook paths, file reload, screen states, mouse inpu
 8. **Mapping rebuild:** Drive, enter/leave vehicles, open the weapon wheel, and check `vicekeys.log` for immediate rebinding after a mapping rebuild.
 9. **Live reload:** With the game running, use the editor to add a key, save, and confirm the new key works without restarting.
 10. **Focus keys:** Hold F14 and F24 together and confirm focus mode works, then releases.
-11. **Editor files:** Save, Save as, Export and Import a real `.ini` copy. Try a deliberately bad file and confirm nothing changes and backups exist.
+11. **Editor files and pages:** Save, Save as, Export and Import a real `.ini` copy. Try a deliberately bad file and confirm the preview shows its problems, Use now and Save as preset are disabled, nothing changes, and backups exist. Check the Keys picture (click and press), Presets (use, save, rename, delete, import, export), and Mouse settings, using Undo after each change.
 
 If `DARNER_PC_CONTROLS=external` is not honoured by your Darner build, Darner's keys and ViceKeys' keys may both act. Send `vicekeys.log` from that run.
 
@@ -73,8 +78,8 @@ These are the SHA-256 checksums of the files in `dist`, also in `dist/SHA256SUMS
 <!-- sha256 -->
 ```
 01441fcbd50e15bb7720152e426ee35a596745638a175e0f4dcef4360160b1b0 *ViceKeys.dll
-d02f984dca53fb4ad42a644b856f8afe33a565b4ef089b0dec32c9192df5bf94 *ViceKeys.exe
-44e79004f5e74be5c16bc3afbe226570d2767c1df22de6c3df05e85eff89c5c5 *ViceKeys.zip
+28ebcdac9bdf774733d683c930d3521678426df87f35881d5aad5f6ba6a788ab *ViceKeys.exe
+883b994ca80ded15df71aa0cd58001b745fc52919e8fbdb790c82c7ccc54a517 *ViceKeys.zip
 ```
 <!-- /sha256 -->
 

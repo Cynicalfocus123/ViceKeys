@@ -3,8 +3,11 @@
 #include "keys.hpp"
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iomanip>
 #include <sstream>
 
 namespace fs = std::filesystem;
@@ -29,6 +32,8 @@ const GroupDef GROUPS[] = {
 const GroupDef* def(const string& id) { for (auto& g : GROUPS) if (id == g.id) return &g; return nullptr; }
 string low(string s) { for (char& c : s) if (c >= 'A' && c <= 'Z') c += 32; return s; }
 string join(const vector<string>& v, const char* sep = " ") { string o; for (auto& s : v) o += (o.empty() ? "" : sep) + s; return o; }
+bool startsWith(const string& s, const char* p) { return s.rfind(p, 0) == 0; }
+bool hasWord(const vector<string>& v, const string& x) { return std::find(v.begin(), v.end(), x) != v.end(); }
 string directAction(string w) {
     w = core::upper(w);
     for (;;) {
@@ -43,13 +48,36 @@ string directAction(string w) {
     auto star = w.find('*'); if (star != string::npos) w.resize(star);
     return w;
 }
-bool startsWith(const string& s, const char* p) { return s.rfind(p, 0) == 0; }
 string keyText(const string& k) { string l = keys::label(k); return l.empty() ? k : l; }
 vector<string> splitWords(const string& q) {
     vector<string> v; string w;
     for (unsigned char c : q) { if (std::isspace(c) || c == ',') { if (!w.empty()) v.push_back(w), w.clear(); } else w += char(std::tolower(c)); }
     if (!w.empty()) v.push_back(w); return v;
 }
+// 0..10 puts the everyday actions first. Everything else, including unnamed actions, is Advanced.
+int commonBucket(const string& raw) {
+    const string a = core::upper(raw);
+    if (!core::findAction(a)) return -1;
+    auto has = [&](const char* p) { return a.find(p) != string::npos; };
+    if (startsWith(a, "MOVE_") || startsWith(a, "VEH_MOVE_")) return 0;
+    if (a == "SPRINT" || (startsWith(a, "VEH_") && has("SPRINT"))) return 1;
+    if (a == "JUMP" || a == "VEH_JUMP" || a == "VEH_PUSHBIKE_JUMP") return 2;
+    if (a == "DUCK" || a == "VEH_DUCK" || has("CROUCH")) return 3;
+    if (has("AIM")) return 4;
+    if (has("ATTACK") || has("SHOOT")) return 5;
+    if (has("RELOAD")) return 6;
+    if (a == "ENTER" || a == "VEH_ENTER" || has("ENTER_VEHICLE")) return 7;
+    if (a == "OPEN_WHEEL_MENU") return 8;
+    if (startsWith(a, "PHONE") || startsWith(a, "CELLPHONE")) return 9;
+    if (a == "MAP" || a == "OPEN_MAP") return 10;
+    return -1;
+}
+bool hasActionInRow(const core::Row& r, const string& a) {
+    if (r.kind == core::Row::Action) return r.action == a;
+    return (r.kind == core::Row::Also || r.kind == core::Row::Group) && hasWord(r.members, a);
+}
+string cleanPresetName(const string& n) { return Store::cleanName(n); }
+bool sameName(const string& a, const string& b) { return core::upper(a) == core::upper(b); }
 }
 
 std::vector<std::string> ViceEditor::groupIds() { vector<string> v; for (auto& g : GROUPS) v.push_back(g.id); return v; }
@@ -63,6 +91,7 @@ std::string ViceEditor::actionDescription(const string& action) const {
     return "A game action from vicekeys.ini.";
 }
 const char* ViceEditor::groupState(const string& g) const { (void)g; return nullptr; }
+int ViceEditor::commonRank(const string& action) { return commonBucket(action); }
 
 std::map<std::string, std::set<std::string>> ViceEditor::keysForGroup(const core::Doc& d, const string& g) const {
     std::map<string, std::set<string>> out;
@@ -104,7 +133,14 @@ void ViceEditor::refresh() {
             std::sort(x.keys.begin(), x.keys.end(), [](const string& a, const string& b) { return keyText(a) < keyText(b); });
             v.actions.push_back(std::move(x));
         }
-        std::sort(v.actions.begin(), v.actions.end(), [](const ActionView& a, const ActionView& b) { string x = low(a.label), y = low(b.label); return x == y ? a.name < b.name : x < y; });
+        std::sort(v.actions.begin(), v.actions.end(), [](const ActionView& a, const ActionView& b) {
+            int ra = commonBucket(a.name), rb = commonBucket(b.name);
+            bool ca = ra >= 0, cb = rb >= 0;
+            if (ca != cb) return ca;                    // common actions first, Advanced (and unnamed) last
+            if (ca && ra != rb) return ra < rb;
+            string x = low(a.label), y = low(b.label);
+            return x == y ? a.name < b.name : x < y;
+        });
         views.push_back(std::move(v));
     }
     const GroupView* g = currentGroup();
@@ -114,22 +150,65 @@ void ViceEditor::refresh() {
         if (!there) selected = g->actions.empty() ? "" : g->actions.front().name;
     }
     searchResults = query.empty() ? vector<SearchHit>{} : search(query);
+    rebuildPresetViews();
 }
 const ActionView* ViceEditor::selectedAction() const {
     for (auto& g : views) if (g.id == group) for (auto& a : g.actions) if (a.name == selected) return &a;
     return nullptr;
 }
+const ActionView* ViceEditor::findAction(const string& g, const string& action) const {
+    for (auto& v : views) if (v.id == g) for (auto& a : v.actions) if (a.name == action) return &a;
+    return nullptr;
+}
 void ViceEditor::say(const string& t, bool ok) { message = t; good = ok; }
 
-bool ViceEditor::pushSnapshot() { undoStack.push_back(doc.text()); if (undoStack.size() > 100) undoStack.erase(undoStack.begin()); redoStack.clear(); return true; }
+ViceEditor::Snapshot ViceEditor::snapshot() const {
+    Snapshot s; s.text = doc.text(); s.activePreset = activePreset;
+    for (auto& f : store.presets()) { string text; if (Store::read(f.at, text)) s.presets.push_back({f.name, text}); }
+    return s;
+}
+bool ViceEditor::pushSnapshot() { undoStack.push_back(snapshot()); if (undoStack.size() > 100) undoStack.erase(undoStack.begin()); redoStack.clear(); return true; }
+void ViceEditor::remember(const Snapshot& before) { undoStack.push_back(before); if (undoStack.size() > 100) undoStack.erase(undoStack.begin()); redoStack.clear(); }
+bool ViceEditor::restorePresets(const Snapshot& before) {
+    std::error_code ec;
+    for (auto& p : before.presets) if (!store.write(store.presetPath(p.first), p.second)) { say("Could not restore preset " + p.first + ". " + store.error, false); return false; }
+    for (auto& f : store.presets()) {
+        bool keep = false; for (auto& p : before.presets) if (sameName(p.first, f.name)) keep = true;
+        if (!keep) fs::remove(f.at, ec);
+    }
+    return true;
+}
+bool ViceEditor::restore(const Snapshot& before) {
+    if (!restorePresets(before)) return false;
+    doc = core::Doc::parse(before.text); activePreset = before.activePreset;
+    store.setSetting("preset", activePreset); refresh(); return true;
+}
+void ViceEditor::rebuildPresetViews() {
+    presetViews.clear();
+    string matchedActive, firstMatch;
+    for (auto& f : store.presets()) {
+        PresetView p; p.name = f.name; string text; bool read = Store::read(f.at, text);
+        if (read && text == doc.text()) { if (firstMatch.empty()) firstMatch = f.name; if (sameName(f.name, activePreset)) matchedActive = f.name; }
+        presetViews.push_back(std::move(p));
+    }
+    bool activeExists = false; for (auto& f : store.presets()) if (sameName(f.name, activePreset)) activeExists = true;
+    if (!activeExists) activePreset.clear();
+    if (matchedActive.empty() && activePreset.empty() && !firstMatch.empty()) { activePreset = firstMatch; matchedActive = firstMatch; }
+    for (auto& p : presetViews) {
+        if (!activePreset.empty() && sameName(p.name, activePreset)) {
+            p.inUse = sameName(p.name, matchedActive);
+            p.modified = !p.inUse;
+        }
+    }
+}
 bool ViceEditor::applyDoc(const core::Doc& next, const string& done, bool snapshot) {
     if (next.text() == doc.text()) { say("Nothing changed there."); return false; }
     if (snapshot) pushSnapshot();
     doc = next; refresh(); say(done); return true;
 }
 bool ViceEditor::openFolder(const fs::path& at) {
-    folder = at; store.open(at); if (!reload()) return false;
-    original = Store::original(); savedText = doc.text(); loaded = true; undoStack.clear(); redoStack.clear(); group = "foot"; selected.clear(); query.clear();
+    folder = at; store.open(at); activePreset = store.setting("preset", ""); if (!reload()) return false;
+    original = Store::original(); savedText = doc.text(); loaded = true; undoStack.clear(); redoStack.clear(); group = "foot"; selected.clear(); query.clear(); selectedKey = "Space";
     refresh(); if (selected.empty()) say("Open a group to see its actions.", true); else say("Ready. Changes are written with Save.", true);
     return true;
 }
@@ -158,6 +237,9 @@ std::vector<SearchHit> ViceEditor::search(const string& q) const {
         bool all = true; for (auto& t : tokens) if (hay.find(t) == string::npos) { all = false; break; }
         if (all) { SearchHit h; h.group = g.id; h.action = a.name; h.label = a.label; for (auto& k : a.keys) h.keys += (h.keys.empty() ? "" : "  ·  ") + keyText(k); out.push_back(h); }
     }
+    std::stable_sort(out.begin(), out.end(), [](const SearchHit& a, const SearchHit& b) {
+        bool ca = commonBucket(a.action) >= 0, cb = commonBucket(b.action) >= 0; return ca != cb ? ca : false;
+    });
     return out;
 }
 void ViceEditor::selectSearchHit(const SearchHit& hit) {
@@ -176,132 +258,209 @@ ViceEditor::AddResult ViceEditor::pressKey(const string& key) {
     auto keys = keysForGroup(doc, group);
     dupWith.clear(); dupKey = k; dupAction = selected; dupGroup = group;
     for (auto& e : keys) if (e.first != selected && e.second.count(k)) dupWith.push_back(e.first);
+    std::sort(dupWith.begin(), dupWith.end(), [&](const string& x, const string& y) {
+        int rx = commonBucket(x), ry = commonBucket(y); bool cx = rx >= 0, cy = ry >= 0;
+        if (cx != cy) return cx; if (cx && rx != ry) return rx < ry;
+        string lx = low(actionLabel(x)), ly = low(actionLabel(y)); return lx == ly ? x < y : lx < ly;
+    });
     capturing = false;
     if (!dupWith.empty()) { say(keyText(k) + " is already used in this group.", false); return Duplicate; }
     return addKey(selected, k);
 }
+
+bool ViceEditor::addActionRaw(const string& g, const string& key, const string& action, core::Doc& d, string& error) const {
+    string k = core::canonKey(key), a = core::upper(action); error.clear();
+    if (k.empty()) { error = "The game doesn't know that key."; return false; }
+    if (g.empty()) { error = "Pick a group first."; return false; }
+    auto ks = keysForGroup(d, g); auto it = ks.find(a);
+    if (it != ks.end() && it->second.count(k)) { error = keyText(k) + " already does " + actionLabel(a) + " here."; return false; }
+    core::Doc old = d;
+    if (g == "phone") {
+        const core::Range* native = nullptr; for (auto& r : d.sections()) if (r.name == "native") native = &r;
+        if (!native) { error = "This file has no [native] section."; return false; }
+        int at = native->header + 1; for (int i = native->start; i < native->end; i++) if (d.lines[i].kind == core::Line::Bind) at = i + 1;
+        d.insert(at, {core::bindLine(k, a)});
+    } else {
+        const GroupDef* gd = def(g);
+        if (!gd || !*gd->stateId || !core::state(gd->stateId)) { error = "This file has no section for this group."; return false; }
+        core::Edit e = core::addAction(d, gd->stateId, k, a);
+        if (!e.error.empty()) { error = e.error; return false; }
+        d = e.doc;
+    }
+    if (d.text() == old.text()) { if (error.empty()) error = "That action is already on this key."; return false; }
+    return true;
+}
 ViceEditor::AddResult ViceEditor::addKey(const string& action, const string& key) {
-    if (group.empty()) return AddFailed;
-    string k = core::canonKey(key); if (k.empty()) { say("That key cannot be used.", false); return InvalidKey; }
-    auto keys = keysForGroup(doc, group); auto it = keys.find(core::upper(action));
-    if (it != keys.end() && it->second.count(k)) { say(keyText(k) + " already does that action here.", false); return AlreadyThere; }
-    core::Doc d = doc; core::Edit e; string err;
-    const GroupDef* g = def(group);
-    if (group == "phone") {
-        // Phone actions live in [native]. Make sure a [native] section exists and add one bind.
-        core::Model m(d); auto* sec = m.section("native");
-        if (!sec) { e.error = "This file has no [native] section."; }
-        else {
-            e.doc = d; int at = sec->header + 1; for (auto& b : sec->binds) at = std::max(at, b.idx + 1);
-            e.doc.insert(at, {core::bindLine(k, core::upper(action))});
-        }
-    } else if (g) {
-        if (!core::state(g->stateId)) e.error = "This file has no section for " + string(g->title) + ".";
-        else e = core::addAction(d, g->stateId, k, action);
-    } else e.error = "Unknown action group.";
-    if (!e.error.empty()) { say(e.error, false); return AddFailed; }
-    if (e.doc.text() == doc.text()) { say("Nothing changed there.", false); return AlreadyThere; }
-    pushSnapshot(); doc = e.doc; refresh(); say(keyText(k) + " added to " + actionLabel(action) + "."); return Added;
+    // Used by Actions view: adding a key to the selected action means adding that action to the key.
+    string a = core::upper(action);
+    auto* av = findAction(group, a); if (!av) { say("Pick an action first.", false); return InvalidKey; }
+    core::Doc d = doc; string err;
+    if (!addActionRaw(group, key, a, d, err)) { say(err, false); return err.find("already") != string::npos ? AlreadyThere : AddFailed; }
+    pushSnapshot(); doc = d; refresh(); say(keyText(key) + " added to " + actionLabel(a) + "."); return Added;
 }
 bool ViceEditor::resolveDuplicate(bool replace) {
     if (dupAction.empty() || dupKey.empty()) return false;
-    string old = doc.text(); core::Doc d = doc; core::Edit e; string err;
-    if (replace) for (auto& other : dupWith) removeKeyRaw(dupGroup, other, dupKey, d);
-    const GroupDef* g = def(dupGroup); bool ok = true;
-    if (dupGroup == "phone") {
-        core::Model m(d); auto* sec = m.section("native");
-        if (!sec) ok = false; else { int at = sec->header + 1; for (auto& b : sec->binds) at = std::max(at, b.idx + 1); d.insert(at, {core::bindLine(dupKey, dupAction)}); }
-    } else if (g && core::state(g->stateId)) {
-        e = core::addAction(d, g->stateId, dupKey, dupAction); if (!e.error.empty()) { say(e.error, false); return false; } d = e.doc;
-    } else ok = false;
-    if (!ok) { say("Could not add that key.", false); return false; }
-    if (d.text() != old) { pushSnapshot(); doc = d; refresh(); say(replace ? "Moved " + actionLabel(dupAction) + " to " + keyText(dupKey) + "." : keyText(dupKey) + " now does " + actionLabel(dupAction) + " too."); }
+    core::Doc d = doc; string err;
+    if (replace) {
+        vector<string> others = dupWith;       // all other actions on this key in this group, not just the first three
+        for (auto& other : others) removeActionRaw(dupGroup, dupKey, other, d);
+    }
+    if (!addActionRaw(dupGroup, dupKey, dupAction, d, err)) { say(err.empty() ? "Could not add that key." : err, false); return false; }
+    if (d.text() != doc.text()) {
+        pushSnapshot(); doc = d; refresh();
+        say(replace ? "Moved " + actionLabel(dupAction) + " to " + keyText(dupKey) + " and removed the key from the other actions."
+                    : keyText(dupKey) + " now does " + actionLabel(dupAction) + " too.");
+    }
     dupWith.clear(); dupKey.clear(); dupAction.clear(); dupGroup.clear(); return true;
 }
 
-bool ViceEditor::removeKeyRaw(const string& g, const string& action, const string& key, core::Doc& d) {
-    string k = core::canonKey(key), a = core::upper(action); if (k.empty()) return false;
-    core::Model m(d);
-    if (g == "phone") {
-        for (size_t i = m.native.size(); i--;) {
-            auto& n = m.native[i]; if (n.key != k) continue;
-            vector<string> keep; bool hit = false; for (auto& w : n.words) { if (directAction(w) == a) hit = true; else keep.push_back(w); }
-            if (!hit) continue;
-            string v = join(keep); d.edit(n.idx, nullptr, &v); return true;
+// Return the action list on one key in a group, ordered the same way as the Actions view.
+std::vector<std::string> ViceEditor::keyActions(const string& g, const string& key, const core::Doc& d) const {
+    vector<string> out; string k = core::canonKey(key); if (k.empty() || !def(g)) return out;
+    auto ks = keysForGroup(d, g);
+    for (auto& e : ks) if (e.second.count(k)) out.push_back(e.first);
+    std::sort(out.begin(), out.end(), [&](const string& a, const string& b) {
+        int ra = commonBucket(a), rb = commonBucket(b); bool ca = ra >= 0, cb = rb >= 0;
+        if (ca != cb) return ca; if (ca && ra != rb) return ra < rb;
+        string x = low(actionLabel(a)), y = low(actionLabel(b)); return x == y ? a < b : x < y;
+    });
+    return out;
+}
+std::vector<const ActionView*> ViceEditor::currentKeyActions() const {
+    vector<const ActionView*> out;
+    for (auto& a : keyActions(group, selectedKey, doc)) if (auto* p = findAction(group, a)) out.push_back(p);
+    return out;
+}
+bool ViceEditor::selectKey(const string& key) { string k = core::canonKey(key); if (k.empty()) return false; selectedKey = k; return true; }
+bool ViceEditor::keyDiffersFromDefault(const string& g, const string& key) const { return keyActions(g, key, doc) != keyActions(g, key, original); }
+
+bool ViceEditor::removeActionRaw(const string& g, const string& key, const string& action, core::Doc& d) const {
+    string k = core::canonKey(key), a = core::upper(action);
+    if (k.empty() || a.empty() || !def(g)) return false;
+    string old = d.text();
+    auto removeFromNative = [&](const string& nativeKey) -> bool {
+        core::Model m(d); vector<int> gone; bool hit = false;
+        for (auto& n : m.native) if (n.key == nativeKey) {
+            vector<string> keep; bool changed = false;
+            for (auto& w : n.words) { if (directAction(w) == a) { hit = true; changed = true; } else keep.push_back(w); }
+            if (!changed) continue;
+            if (keep.empty()) gone.push_back(n.idx); else { string v = join(keep); d.edit(n.idx, nullptr, &v); }
         }
-        return false;
-    }
+        d.remove(gone); return hit;
+    };
+    if (g == "phone") { removeFromNative(k); return d.text() != old; }
     const GroupDef* gd = def(g); if (!gd || !*gd->stateId) return false;
     auto* st = core::state(gd->stateId); if (!st) return false;
-    core::View v = core::stateView(m, *st); auto it = v.keys.find(k); if (it == v.keys.end()) return false;
-    string old = d.text();
-    for (auto& r : core::keyRows(m, it->second)) {
-        bool has = r.action == a; for (auto& x : r.members) has = has || x == a;
-        if (!has) continue;
-        core::Edit e = core::removeRow(d, gd->stateId, k, r);
-        if (e.error.empty() && e.doc.text() != d.text()) { d = e.doc; return true; }
-    }
-    // Fallback for a key bound through a group alias: expand that key's words and remove only this action.
-    for (auto& secName : m.chain(g)) {
-        auto* sec = m.section(secName); if (!sec) continue;
-        for (size_t i = sec->binds.size(); i--;) {
-            auto& b = sec->binds[i]; if (b.key != k) continue;
-            bool hit = false; for (auto& w : b.words) if (directAction(w) == a) { hit = true; break; }
-            if (!hit) {
-                core::Words ex = m.expand(b.words); for (auto& w : ex) if (directAction(w) == a) { hit = true; break; }
-                if (hit) {
-                    vector<string> keep; for (auto& w : b.words) if (directAction(w) != a) keep.push_back(w);
-                    // A group alias cannot be split in place: expand it, then keep the other direct actions.
-                    vector<string> expanded; for (auto& w : m.expand(b.words)) if (directAction(w) != a) expanded.push_back(w);
-                    string v = expanded.empty() ? "" : join(expanded);
-                    if (expanded.empty()) { vector<int> idx{b.idx}; d.remove(idx); }
-                    else d.edit(b.idx, nullptr, &v);
-                    return true;
-                }
-            } else {
-                vector<string> keep; for (auto& w : b.words) if (directAction(w) != a) keep.push_back(w);
-                string v = join(keep); if (v.empty()) { vector<int> idx{b.idx}; d.remove(idx); } else d.edit(b.idx, nullptr, &v);
-                return true;
-            }
+    auto rows = core::keyRows(core::Model(d), core::stateView(core::Model(d), *st).keys[k]);
+    for (auto& r : rows) {
+        if (!hasActionInRow(r, a)) continue;
+        if (r.src == core::SOption || r.kind == core::Row::Action) {
+            core::Edit e = core::removeRow(d, gd->stateId, k, r); if (e.error.empty()) d = e.doc;
+        } else if (r.kind == core::Row::Also) {
+            removeFromNative(r.hidden.empty() ? k : r.hidden);
         }
+    }
+    // A group alias (for example W = @LS_UP) has many actions. Expand just that alias, leaving its
+    // other actions on the key, then remove the one action the user picked.
+    for (int pass = 0; pass < 8; pass++) {
+        core::Model m(d); bool changed = false;
+        for (auto& name : m.chain(gd->stateId)) {
+            auto* sec = m.section(name); if (!sec) continue;
+            for (auto& b : sec->binds) if (b.key == k) {
+                vector<string> keep; bool hit = false;
+                for (auto& w : b.words) {
+                    if (directAction(w) == a) { hit = true; continue; }
+                    core::Words ex = m.expand({w}); bool has = false;
+                    for (auto& x : ex) if (directAction(x) == a) has = true;
+                    if (has) {
+                        hit = true;
+                        for (auto& x : ex) if (directAction(x) != a) keep.push_back(x);
+                    } else keep.push_back(w);
+                }
+                if (hit) { string v = join(keep); d.edit(b.idx, nullptr, &v); changed = true; break; }
+            }
+            if (changed) break;
+        }
+        if (!changed) break;
     }
     return d.text() != old;
 }
-bool ViceEditor::removeKey(const string& action, const string& key) {
-    core::Doc d = doc; if (!removeKeyRaw(group, action, key, d)) { say("That key was not found.", false); return false; }
+bool ViceEditor::removeKeyRaw(const string& g, const string& action, const string& key, core::Doc& d) { return removeActionRaw(g, key, action, d); }
+bool ViceEditor::removeActionFromKey(const string& g, const string& key, const string& action) {
+    core::Doc d = doc; if (!removeActionRaw(g, key, action, d)) { say("That action was not found on this key.", false); return false; }
     if (d.text() == doc.text()) { say("Nothing changed there.", false); return false; }
-    pushSnapshot(); doc = d; refresh(); say(keyText(key) + " removed from " + actionLabel(action) + "."); return true;
+    pushSnapshot(); doc = d; refresh(); say(actionLabel(action) + " removed from " + keyText(key) + " in " + (def(g) ? def(g)->title : "this group") + "."); return true;
 }
+bool ViceEditor::removeKey(const string& action, const string& key) { return removeActionFromKey(group, key, action); }
+bool ViceEditor::addActionToKey(const string& g, const string& key, const string& action) {
+    core::Doc d = doc; string err;
+    if (!addActionRaw(g, key, action, d, err)) { say(err, false); return false; }
+    pushSnapshot(); doc = d; refresh(); say(actionLabel(action) + " added to " + keyText(key) + " in " + (def(g) ? def(g)->title : "this group") + "."); return true;
+}
+bool ViceEditor::unbindKey(const string& g, const string& key) {
+    string k = core::canonKey(key); if (k.empty() || !def(g)) return false;
+    core::Doc d = doc;
+    if (g == "phone") {
+        for (auto& a : keyActions(g, k, d)) removeActionRaw(g, k, a, d);
+    } else {
+        const GroupDef* gd = def(g); if (!gd || !*gd->stateId) return false;
+        core::Edit e = core::clearKey(d, gd->stateId, k); if (!e.error.empty()) { say(e.error, false); return false; } d = e.doc;
+    }
+    if (d.text() == doc.text()) { say("That key has no actions in this group.", false); return false; }
+    pushSnapshot(); doc = d; refresh(); say(keyText(k) + " unbound in " + def(g)->title + "."); return true;
+}
+bool ViceEditor::resetKey(const string& g, const string& key) {
+    string k = core::canonKey(key); if (k.empty() || !def(g)) return false;
+    core::Doc d = doc;
+    if (g == "phone") {
+        for (auto& a : keyActions(g, k, d)) removeActionRaw(g, k, a, d);
+        string err; for (auto& a : keyActions(g, k, original)) addActionRaw(g, k, a, d, err);
+    } else {
+        const GroupDef* gd = def(g); if (!gd || !*gd->stateId) return false;
+        core::Edit e = core::resetKey(d, original, gd->stateId, k); if (!e.error.empty()) { say(e.error, false); return false; } d = e.doc;
+    }
+    if (d.text() == doc.text()) { say("That key already matches its default.", true); return false; }
+    pushSnapshot(); doc = d; refresh(); say(keyText(k) + " reset to default in " + def(g)->title + "."); return true;
+}
+bool ViceEditor::moveKeyTo(const string& g, const string& from, const string& to) {
+    string a = core::canonKey(from), b = core::canonKey(to); if (a.empty() || b.empty()) { say("The game doesn't know that key.", false); return false; }
+    if (a == b) { say("That is the same key.", false); return false; }
+    vector<string> acts = keyActions(g, a, doc);
+    if (acts.empty()) { say("That key has no actions in this group to move.", false); return false; }
+    core::Doc d = doc; string err;
+    for (auto& action : acts) {
+        auto already = keyActions(g, b, d);
+        if (!hasWord(already, action)) addActionRaw(g, b, action, d, err);
+        removeActionRaw(g, a, action, d);
+    }
+    if (d.text() == doc.text()) { say("Could not move that key.", false); return false; }
+    pushSnapshot(); doc = d; if (g == group) selectedKey = b; refresh(); say("Moved " + keyText(a) + " to " + keyText(b) + " in " + def(g)->title + ". Existing actions on " + keyText(b) + " were kept."); return true;
+}
+
 bool ViceEditor::resetAction(const string& action) {
     core::Doc d = doc; bool changed = false;
     auto cur = keysForGroup(doc, group); auto i = cur.find(core::upper(action));
-    if (i != cur.end()) for (auto& k : i->second) changed = removeKeyRaw(group, action, k, d) || changed;
+    if (i != cur.end()) for (auto& k : i->second) changed = removeActionRaw(group, k, action, d) || changed;
     auto defs = keysForGroup(original, group); auto j = defs.find(core::upper(action));
-    if (j != defs.end()) for (auto& k : j->second) {
-        core::Doc test = d; string err; const GroupDef* g = def(group);
-        if (group == "phone") {
-            core::Model m(test); auto* sec = m.section("native");
-            if (sec) { int at = sec->header + 1; for (auto& b : sec->binds) at = std::max(at, b.idx + 1); test.insert(at, {core::bindLine(k, core::upper(action))}); if (test.text() != d.text()) { d = test; changed = true; } }
-        } else if (g && core::state(g->stateId)) {
-            core::Edit e = core::addAction(test, g->stateId, k, action);
-            if (e.error.empty() && !e.notes.empty()) { /* already has it */ }
-            else if (e.error.empty() && e.doc.text() != d.text()) { d = e.doc; changed = true; }
-        }
-    }
+    if (j != defs.end()) for (auto& k : j->second) { string err; changed = addActionRaw(group, k, action, d, err) || changed; }
     if (!changed) { say("That action already matches its default.", true); return false; }
     pushSnapshot(); doc = d; refresh(); say(actionLabel(action) + " reset to its default keys."); return true;
 }
 bool ViceEditor::resetAll() {
     if (doc.text() == original.text()) { say("The keys already are the defaults.", true); return false; }
-    pushSnapshot(); doc = original; refresh(); say("Everything is back to the default keys. Use Save to keep it."); return true;
+    return applyDoc(original, "Everything is back to the default keys. Use Save to keep it.");
 }
 bool ViceEditor::undo() {
     if (undoStack.empty()) { say("Nothing to undo.", false); return false; }
-    redoStack.push_back(doc.text()); doc = core::Doc::parse(undoStack.back()); undoStack.pop_back(); refresh(); say("Undone."); return true;
+    Snapshot now = snapshot(), before = undoStack.back();
+    if (!restore(before)) return false;
+    undoStack.pop_back(); redoStack.push_back(now); say("Undone."); return true;
 }
 bool ViceEditor::redo() {
     if (redoStack.empty()) { say("Nothing to redo.", false); return false; }
-    undoStack.push_back(doc.text()); doc = core::Doc::parse(redoStack.back()); redoStack.pop_back(); refresh(); say("Done again."); return true;
+    Snapshot now = snapshot(), next = redoStack.back();
+    if (!restore(next)) return false;
+    redoStack.pop_back(); undoStack.push_back(now); say("Done again."); return true;
 }
 bool ViceEditor::save() {
     if (!loaded) return false;
@@ -320,16 +479,144 @@ bool ViceEditor::exportFile(const fs::path& file) {
     if (!store.write(file, doc.text())) { say("Could not export. " + store.error, false); return false; }
     say("Exported to " + Store::utf8(file.filename()) + ".", true); return true;
 }
-bool ViceEditor::checkImport(const fs::path& file, core::Doc& out, string& error) const {
-    string text; if (!Store::read(file, text)) { error = "The file cannot be read."; return false; }
+
+std::string ViceEditor::suggestedPresetName() const {
+    auto used = [&](const string& n) { for (auto& f : store.presets()) if (sameName(f.name, n)) return true; return false; };
+    if (!used("My keys")) return "My keys";
+    for (int i = 2; i < 1000; i++) { string n = "My keys " + std::to_string(i); if (!used(n)) return n; }
+    return "My keys";
+}
+bool ViceEditor::storePreset(const string& rawName, const string& text, bool markActive) {
+    string n = cleanPresetName(rawName); if (n.empty()) { say("Enter a name for the preset.", false); return false; }
+    Snapshot before = snapshot();
+    if (!store.savePreset(n, text)) { say("Could not save the preset. " + store.error, false); return false; }
+    remember(before);
+    if (markActive || text == doc.text()) { activePreset = n; store.setSetting("preset", n); }
+    rebuildPresetViews(); say("Saved preset " + n + ".", true); return true;
+}
+bool ViceEditor::saveCurrentAsPreset(const string& name) {
+    if (!storePreset(name, doc.text(), true)) return false;
+    activePreset = cleanPresetName(name); store.setSetting("preset", activePreset); refresh(); say("Saved your keys as " + activePreset + ". It is the preset in use.", true); return true;
+}
+bool ViceEditor::usePreset(const string& name) {
+    string text; if (!Store::read(store.presetPath(name), text)) { say("Could not read preset " + name + ".", false); return false; }
     core::Edit e = core::complete(core::Doc::parse(text), original);
-    if (!e.error.empty()) { error = e.error; return false; }
-    if (!e.notes.empty()) { error = "Line with a mistake: " + e.notes.front(); if (e.notes.size() > 1) error += " (and " + std::to_string(e.notes.size() - 1) + " more)"; return false; }
-    out = e.doc; return true;
+    if (!e.error.empty() || !e.notes.empty()) { say("That preset cannot be used. " + (e.error.empty() ? e.notes.front() : e.error), false); return false; }
+    if (e.doc.text() == doc.text()) { activePreset = name; store.setSetting("preset", activePreset); rebuildPresetViews(); say("Already using " + name + ".", true); return true; }
+    Snapshot before = snapshot();
+    // Save what is on screen first, then save the preset's keys: store.save makes a backup before overwriting.
+    if (!store.save(doc)) { say("Could not back up your current keys. " + store.error, false); return false; }
+    if (!store.save(e.doc)) { say("Could not use that preset. " + store.error, false); return false; }
+    remember(before); doc = e.doc; savedText = doc.text(); activePreset = name; store.setSetting("preset", activePreset);
+    refresh(); say("Using " + name + ". Your previous keys were backed up.", true); return true;
+}
+bool ViceEditor::renamePreset(const string& from, const string& rawTo) {
+    string to = cleanPresetName(rawTo); if (to.empty()) { say("Enter a name for the preset.", false); return false; }
+    if (core::upper(from) == core::upper(to)) { say("The preset already has that name.", true); return false; }
+    for (auto& f : store.presets()) if (f.name != from && sameName(f.name, to)) { say("There is already a preset called " + to + ".", false); return false; }
+    std::error_code ec; if (!fs::exists(store.presetPath(from), ec)) { say("That preset no longer exists.", false); return false; }
+    Snapshot before = snapshot();
+    if (!store.renamePreset(from, to)) { say("Could not rename the preset. " + store.error, false); return false; }
+    remember(before);
+    if (sameName(activePreset, from)) { activePreset = to; store.setSetting("preset", activePreset); }
+    refresh(); say("Renamed " + from + " to " + to + ".", true); return true;
+}
+bool ViceEditor::deletePreset(const string& name) {
+    std::error_code ec; if (!fs::exists(store.presetPath(name), ec)) { say("That preset no longer exists.", false); return false; }
+    Snapshot before = snapshot();
+    if (!store.deletePreset(name)) { say("Could not delete the preset. " + store.error, false); return false; }
+    remember(before);
+    if (sameName(activePreset, name)) { activePreset.clear(); store.setSetting("preset", ""); }
+    refresh(); say("Deleted preset " + name + ". Your keys in the game did not change.", true); return true;
+}
+bool ViceEditor::exportPreset(const string& name, const fs::path& file) {
+    if (file.empty()) return false;
+    string text; if (!Store::read(store.presetPath(name), text)) { say("Could not read preset " + name + ".", false); return false; }
+    std::error_code ec; if (file.has_parent_path()) fs::create_directories(file.parent_path(), ec);
+    if (!store.write(file, text)) { say("Could not export the preset. " + store.error, false); return false; }
+    say("Exported preset " + name + " to " + Store::utf8(file.filename()) + ".", true); return true;
+}
+
+int ViceEditor::countChangedKeys(const core::Doc& before, const core::Doc& after, std::vector<std::string>* names) const {
+    // A key such as F6 also counts in Aiming because Aiming inherits On foot. The preview talks
+    // about keys, so count each physical key once, no matter how many contexts it changes in.
+    std::set<string> changed; std::map<string, string> labels;
+    for (auto& g : GROUPS) {
+        auto a = keysForGroup(before, g.id), b = keysForGroup(after, g.id);
+        std::map<string, std::set<string>> ak, bk;
+        for (auto& e : a) for (auto& k : e.second) ak[k].insert(e.first);
+        for (auto& e : b) for (auto& k : e.second) bk[k].insert(e.first);
+        std::set<string> keys; for (auto& e : ak) keys.insert(e.first); for (auto& e : bk) keys.insert(e.first);
+        for (auto& k : keys) if (ak[k] != bk[k]) { changed.insert(k); labels[k] = keyText(k); }
+    }
+    vector<string> order(changed.begin(), changed.end());
+    std::sort(order.begin(), order.end(), [&](const string& a, const string& b) { return labels[a] == labels[b] ? a < b : labels[a] < labels[b]; });
+    if (names) for (auto& k : order) names->push_back(labels[k]);
+    return int(order.size());
+}
+ImportPreview ViceEditor::previewImport(const fs::path& file) const {
+    ImportPreview p; p.file = file; p.fileName = Store::utf8(file.filename());
+    string text;
+    if (!Store::read(file, text)) { p.problems.push_back("The file cannot be read, is empty, or is larger than 4 MB."); return p; }
+    core::Edit e = core::complete(core::Doc::parse(text), original);
+    if (!e.error.empty()) p.problems.push_back(e.error);
+    for (auto& note : e.notes) p.problems.push_back(note);
+    p.valid = e.error.empty() && e.notes.empty();
+    if (p.valid) {
+        p.doc = e.doc;
+        p.changedKeys = countChangedKeys(doc, p.doc, &p.changedKeyNames);
+    }
+    if (!p.valid && p.problems.empty()) p.problems.push_back("The file does not contain a usable ViceKeys layout.");
+    return p;
+}
+bool ViceEditor::checkImport(const fs::path& file, core::Doc& out, string& error) const {
+    ImportPreview p = previewImport(file);
+    if (!p.valid) { error = p.problems.empty() ? "The file cannot be used." : p.problems.front(); return false; }
+    out = p.doc; return true;
+}
+bool ViceEditor::applyImport(const ImportPreview& preview, bool asPreset, const string& presetName) {
+    if (!preview.valid) { say("Import refused. " + (preview.problems.empty() ? string("The file cannot be used.") : preview.problems.front()), false); return false; }
+    if (asPreset) {
+        string base = cleanPresetName(presetName.empty() ? Store::utf8(preview.file.stem()) : presetName);
+        if (base.empty()) base = "Imported keys";
+        string n = base;
+        if (presetName.empty()) {
+            for (int i = 2; i < 1000; i++) { std::error_code ec; if (!fs::exists(store.presetPath(n), ec)) break; n = base + " " + std::to_string(i); }
+        }
+        if (!storePreset(n, preview.doc.text(), false)) return false;
+        refresh(); say("Saved " + preview.fileName + " as preset " + n + ". Your current keys did not change.", true); return true;
+    }
+    Snapshot before = snapshot();
+    if (!store.save(doc)) { say("Import refused: the current keys could not be backed up. " + store.error, false); return false; }
+    if (preview.doc.text() != doc.text() && !store.save(preview.doc)) { say("Import failed. " + store.error, false); return false; }
+    remember(before); doc = preview.doc; savedText = doc.text(); activePreset.clear(); store.setSetting("preset", ""); refresh();
+    say("Imported " + preview.fileName + ". Your keys follow it now.", true); return true;
 }
 bool ViceEditor::importFile(const fs::path& file) {
-    core::Doc next; string error; if (!checkImport(file, next, error)) { say("Import refused. " + error, false); return false; }
-    if (!store.save(doc)) { say("Import refused: the current keys could not be backed up. " + store.error, false); return false; }
-    if (!store.write(store.ini, next.text())) { say("Import failed. " + store.error, false); return false; }
-    pushSnapshot(); doc = next; savedText = doc.text(); refresh(); capturing = false; say("Imported " + Store::utf8(file.filename()) + ". Your keys follow it now.", true); return true;
+    ImportPreview p = previewImport(file);
+    if (!p.valid) { say("Import refused. " + (p.problems.empty() ? string("The file cannot be used.") : p.problems.front()), false); return false; }
+    return applyImport(p, false);
+}
+
+std::string ViceEditor::optionValue(const string& key, const string& fallback) const {
+    core::Model m(doc); auto it = m.options.find(key); return it == m.options.end() ? fallback : it->second.value;
+}
+double ViceEditor::numberOption(const string& key, double fallback) const {
+    string v = optionValue(key, ""); if (v.empty()) return fallback;
+    char* end = nullptr; double n = std::strtod(v.c_str(), &end);
+    if (end == v.c_str() || !std::isfinite(n)) return fallback;
+    return std::max(0.1, std::min(100.0, n));
+}
+bool ViceEditor::setMouseSensitivity(bool aim, double value) {
+    if (!std::isfinite(value)) { say("Enter a number from 0.1 to 100.", false); return false; }
+    value = std::max(0.1, std::min(100.0, value));
+    std::ostringstream os; os << std::fixed << std::setprecision(1) << value;
+    core::Edit e = core::setOption(doc, "options", aim ? "mouse_aim_sensitivity" : "mouse_sensitivity", os.str());
+    if (!e.error.empty()) { say(e.error, false); return false; }
+    return applyDoc(e.doc, string(aim ? "Aim sensitivity" : "Mouse sensitivity") + " set to " + os.str() + ".");
+}
+bool ViceEditor::setInvertY(bool on) {
+    core::Edit e = core::setOption(doc, "options", "invert_y", on ? "on" : "off");
+    if (!e.error.empty()) { say(e.error, false); return false; }
+    return applyDoc(e.doc, string("Invert Y ") + (on ? "turned on." : "turned off."));
 }

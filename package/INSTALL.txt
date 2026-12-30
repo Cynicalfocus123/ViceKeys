@@ -28,18 +28,34 @@ USING THE EDITOR
   it asks you to choose the folder.
 
   Groups       On foot, Aiming, Car, Motorbike, Bicycle, Boat, Plane, Helicopter, Menu, Map, Phone
+  Actions/Keys Switch between editing one action and seeing every action on one key.
+  Keys view    Pick a group, then click a key on the keyboard/mouse picture or press it.
+               Add action, Move to another key, Unbind key and Reset to default are below the
+               list. Every action has its own Remove button; one key can hold many actions.
   Search       Type an action name or a key name.
   Set a key    Click an action, click "Add key", then press a key or mouse button. Esc cancels.
   More keys    Add as many keys to one action as you want.
   Delete       Click the × on a key chip.
   Undo / Redo  Toolbar buttons, Ctrl+Z and Ctrl+Y.
   Reset        Reset one action in its panel, or Reset all in the toolbar.
-  Duplicate    If a key is already used in that group, choose Move action here, Keep both actions
-               or Cancel.
+  Duplicate    If a key is already used in that group, Keep both is the main button. The other
+               button says "Remove from the other N actions" with the real count; it takes the
+               key off all of them. The first 3 are listed, then "and N more".
+  Ordering     Move, sprint, jump, crouch, aim, shoot, reload, enter vehicle, weapon wheel,
+               phone and map come first under Common. The rest, including unnamed actions, are
+               under Advanced.
+  Presets      Presets page: Use, Save current keys as preset, Rename, Delete, Import, Export.
+               The preset in use is marked IN USE (or MODIFIED after changing its keys). Using
+               a preset backs up and saves your current keys first.
+  Import       After choosing a file, the preview shows its name, how many keys will change
+               and any problems. Choose Use now, Save as preset or Cancel. A file with problems
+               cannot be used. Use now backs up your current keys first.
+  Mouse        Mouse settings page: mouse sensitivity, aim sensitivity, Invert Y. Stored in
+               [options] of vicekeys.ini and covered by Undo.
+  Undo         Covers key and mouse changes, Use now, Use preset, and saved/renamed/deleted
+               presets. Ctrl+Z and Ctrl+Y still work on every page.
   Save         Saves vicekeys.ini. A backup of the old keys is made first.
   Save as      Saves the keys to another .ini path.
-  Import       Checks the .ini before changing anything. A bad file shows what is wrong and changes
-               nothing. A good file is imported after a backup of your current keys.
   Export       Writes your current keys to an .ini file.
   Closing      If changes are unsaved, ViceKeys asks whether to save them.
 

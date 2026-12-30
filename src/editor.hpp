@@ -16,18 +16,32 @@ struct GroupView {
     std::vector<ActionView> actions;
 };
 struct SearchHit { std::string group, action, label, keys; };
+struct PresetView {
+    std::string name;
+    bool inUse = false, modified = false;
+};
+struct ImportPreview {
+    std::filesystem::path file;
+    std::string fileName;
+    bool valid = false;
+    int changedKeys = 0;
+    std::vector<std::string> changedKeyNames, problems;
+    core::Doc doc;
+};
 
 class ViceEditor {
 public:
     Store store;
     core::Doc doc;
     std::string message, group = "foot", selected, query;
+    std::string selectedKey = "Space", activePreset;
     bool good = true, loaded = false, capturing = false;
     std::string dupKey, dupAction, dupGroup;
     std::vector<std::string> dupWith;
     std::map<std::string, int> scroll;
     std::vector<GroupView> views;
     std::vector<SearchHit> searchResults;
+    std::vector<PresetView> presetViews;
 
     bool openFolder(const std::filesystem::path& folder);
     bool reload();                         // reread vicekeys.ini from disk
@@ -64,18 +78,59 @@ public:
     bool exportFile(const std::filesystem::path& file);
     bool checkImport(const std::filesystem::path& file, core::Doc& out, std::string& error) const;
     bool importFile(const std::filesystem::path& file);
+    ImportPreview previewImport(const std::filesystem::path& file) const;
+    bool applyImport(const ImportPreview& preview, bool asPreset, const std::string& presetName = "");
     bool chooseFolder(const std::filesystem::path& folder);
 
+    // Keys view: every action on one key in one group.
+    static int commonRank(const std::string& action);          // 0..10 common, -1 Advanced (also unnamed)
+    const ActionView* findAction(const std::string& group, const std::string& action) const;
+    std::vector<std::string> keyActions(const std::string& g, const std::string& key, const core::Doc& d) const;
+    std::vector<const ActionView*> currentKeyActions() const;
+    bool selectKey(const std::string& key);
+    bool addActionToKey(const std::string& g, const std::string& key, const std::string& action);
+    bool removeActionFromKey(const std::string& g, const std::string& key, const std::string& action);
+    bool moveKeyTo(const std::string& g, const std::string& from, const std::string& to);
+    bool unbindKey(const std::string& g, const std::string& key);
+    bool resetKey(const std::string& g, const std::string& key);
+    bool keyDiffersFromDefault(const std::string& g, const std::string& key) const;
+
+    // Presets. Use backs up the current keys first. All of these can be undone.
+    bool usePreset(const std::string& name);
+    bool saveCurrentAsPreset(const std::string& name);
+    bool renamePreset(const std::string& from, const std::string& to);
+    bool deletePreset(const std::string& name);
+    bool exportPreset(const std::string& name, const std::filesystem::path& file);
+    std::string suggestedPresetName() const;
+
+    // Mouse settings, stored in [options] of vicekeys.ini and covered by undo.
+    std::string optionValue(const std::string& key, const std::string& fallback) const;
+    double numberOption(const std::string& key, double fallback) const;
+    bool setMouseSensitivity(bool aim, double value);
+    bool setInvertY(bool on);
+
 private:
+    struct Snapshot {
+        std::string text, activePreset;
+        std::vector<std::pair<std::string, std::string>> presets;
+    };
     core::Doc original;
     std::string savedText, savedQuery;
-    std::vector<std::string> undoStack, redoStack;
+    std::vector<Snapshot> undoStack, redoStack;
     std::filesystem::path folder;
-    std::vector<std::string> undoSnapshot, redoSnapshot;   // unused; kept simple below
 
     void say(const std::string& text, bool ok = true);
     bool applyDoc(const core::Doc& next, const std::string& done, bool snapshot = true);
     bool pushSnapshot();
+    Snapshot snapshot() const;
+    void remember(const Snapshot& before);
+    bool restore(const Snapshot& before);
+    bool restorePresets(const Snapshot& before);
+    void rebuildPresetViews();
+    bool addActionRaw(const std::string& g, const std::string& key, const std::string& action, core::Doc& d, std::string& error) const;
+    bool removeActionRaw(const std::string& g, const std::string& key, const std::string& action, core::Doc& d) const;
+    int countChangedKeys(const core::Doc& before, const core::Doc& after, std::vector<std::string>* names) const;
+    bool storePreset(const std::string& name, const std::string& text, bool markActive);
     bool removeKeyRaw(const std::string& g, const std::string& action, const std::string& key, core::Doc& d);
     std::map<std::string, std::set<std::string>> keysForGroup(const core::Doc& d, const std::string& g) const;
     std::set<std::string> actionsForGroup(const core::Doc& d, const std::string& g) const;
