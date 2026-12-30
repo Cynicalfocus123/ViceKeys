@@ -1,5 +1,5 @@
-// ViceKeysTest.dll: one question, "can a mod make the game look behind with Enter, without truekeys?"
-// On foot, Enter held = INPUT_LOOK_BEHIND. Everything it sees goes to mods\ViceKeys\look-behind-test.log. GPL-3.0.
+// ViceKeys.dll: keyboard and mouse keys for the game, without truekeys. GPL-3.0.
+// So far it has one action, look behind on foot, on any key or mouse button. "-" (change_key) picks another key in the game.
 // Way 2 (writing the action's value) follows the action layout found by truekeys (github.com/FiveNine/truekeys, GPL-3.0).
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -14,11 +14,19 @@
 #include <initializer_list>
 #include <string>
 #include <vector>
+#include "keys.hpp"
+#include "settings.hpp"
+#include "window.hpp"
 
 namespace fs = std::filesystem;
 namespace {
+struct Mouse { uint32_t size; float x, y; BOOL inside; uint32_t buttons; int32_t wheel; };
+using KeyHandler = void (*)(DWORD, WORD, BYTE, BOOL, BOOL, BOOL, BOOL);
 #define EXPORTS(X) \
-    X(scriptRegister, void, (HMODULE, void (*)())) X(scriptWait, void, (DWORD)) X(keyIsDown, BOOL, (int)) \
+    X(scriptRegister, void, (HMODULE, void (*)())) X(scriptWait, void, (DWORD)) X(keyIsDown, BOOL, (int)) X(keyboardHandlerRegister, void, (KeyHandler)) \
+    X(getMouseState, BOOL, (Mouse*)) X(inputOwnerPush, int, (HMODULE, const char*, uint32_t)) X(inputOwnerPop, void, (int)) X(blockGameKey, void, (int)) \
+    X(drawGradient, void, (float, float, float, float, uint32_t, uint32_t, int, float, float)) X(drawTextFont, void, (const char*, float, float, float, uint32_t, int, int)) \
+    X(getTextWidthFont, float, (const char*, float, int)) X(drawPoly, void, (const float*, int, uint32_t)) \
     X(drawText, void, (const char*, float, float, float, uint32_t, int)) X(drawRect, void, (float, float, float, float, uint32_t)) \
     X(nativeInit, void, (uint64_t)) X(nativePush64, void, (uint64_t)) X(nativeCall, uint64_t*, ()) X(nativeExists, BOOL, (uint64_t)) \
     X(memRead, BOOL, (const void*, void*, size_t)) X(memWrite, BOOL, (void*, const void*, size_t)) X(getGameImage, void*, (size_t*))
@@ -29,6 +37,8 @@ EXPORTS(X)
 struct Entity { uint64_t a = 0, b = 0; };
 HMODULE self;
 fs::path logFile;
+keys::Tracker tracker;
+void onKey(DWORD vk, WORD, BYTE scan, BOOL extended, BOOL, BOOL, BOOL up) { tracker.message(int(vk), scan, extended, up, GetTickCount64()); }
 
 void log(const char* f, ...) {
     char t[1024]; va_list v; va_start(v, f); vsnprintf(t, sizeof t, f, v); va_end(v);
@@ -129,6 +139,19 @@ std::string darnersMode(const fs::path& darner) {   // Darner's newest log says 
     return "";
 }
 
+bool gameSize(float& w, float& h) {
+    static HWND at; RECT r{}; DWORD pid = 0;
+    if (HWND f = GetForegroundWindow()) { GetWindowThreadProcessId(f, &pid); if (pid == GetCurrentProcessId()) at = f; }
+    if (!at || !GetClientRect(at, &r) || r.right < 200 || r.bottom < 200) return false;
+    w = float(r.right); h = float(r.bottom); return true;
+}
+void pointer(float x, float y, float w, float h) {
+    CURSORINFO c{}; c.cbSize = sizeof c; if (GetCursorInfo(&c) && (c.flags & CURSOR_SHOWING)) return;   // Windows shows its own
+    const float s = h / 1080;
+    auto tri = [&](float grow, uint32_t rgba) { const float p[] = {x - grow * s / w, y - 2 * grow * s / h, x - grow * s / w, y + (21 + 2 * grow) * s / h, x + (15 + 2 * grow) * s / w, y + (14 + grow) * s / h}; p_drawPoly(p, 3, rgba); };
+    tri(2, 0x160E1FFF); tri(0, 0xFFF3ECFF);
+}
+
 // ---- the test ------------------------------------------------------------------------------------------------------------
 void run() {
     const fs::path darner = logFile.parent_path().parent_path().parent_path();
@@ -141,17 +164,56 @@ void run() {
         if (!p_nativeExists(id)) log("the game has no function %016llX", static_cast<unsigned long long>(id));
     const bool way2 = layoutKnown(); log("way 2 (writing the value) %s", way2 ? "can be used on this game build" : "can't be used: another game build");
 
-    int way = 1, press = 0, frames = 0, sent = 0, seen = 0, behind = 0; bool held = false, wasBehind = false, ready = false; float before = 0, turned = 0; ULONGLONG since = 0;
-    std::string last = "Hold Enter on foot for 1 second";
+    Settings set; set.open(logFile.parent_path());
+    auto lookKey = [&] { return set.keyOf("LOOK_BEHIND"); };
+    auto notes = [&] { for (auto& n : set.notes) log("%s", n.c_str()); log("look behind is on %s, %s opens the window", lookKey().empty() ? "no key" : keys::label(lookKey()).c_str(), keys::label(set.openKey).c_str()); };
+    notes();
+    tracker.polled = [](int vk) { return p_keyIsDown(vk) != FALSE; };
+    Window window; window.set = &set; int owner = 0; ULONGLONG closing = 0, checked = 0, shown = 0;
+    Canvas canvas;
+    canvas.box = [](float x, float y, float w, float h, uint32_t c, float radius, float line) { p_drawGradient(x, y, w, h, c, c, 0, radius, line); };
+    canvas.text = [](const char* t, float x, float y, float size, uint32_t c, int align, int font) { p_drawTextFont(t, x, y, size, c, align, font); };
+    canvas.width = [](const char* t, float size, int font) { return p_getTextWidthFont(t, size, font); };
+
+    int way = 1, press = 0, frames = 0, sent = 0, seen = 0, behind = 0; bool held = false, wait = false, wasBehind = false, ready = false; float before = 0, turned = 0; ULONGLONG since = 0;
+    std::string last = "Hold it on foot for 1 second";
     for (;; p_scriptWait(0)) {
+        const ULONGLONG now = GetTickCount64();
+        Mouse m{}; m.size = sizeof m; const bool front = p_getMouseState(&m); tracker.frame(now, m.wheel, front);
+        if (now - checked > 1000) { checked = now; if (set.changedOnDisk()) set.load(), log("vicekeys.ini was changed"), notes(); }
+
+        // ---- the window: the game gets nothing while it is open
+        if (!window.isOpen) for (auto& k : tracker.take()) if (k == set.openKey && !owner) {
+            window.open({m.x, m.y, (m.buttons & 1) != 0}); window.selected = lookKey(); owner = p_inputOwnerPush(self, "ViceKeys", 1 | 2 | 4 | 8); shown = now; log("window opened"); break;
+        }
+        if (window.isOpen) {
+            float w, h; const bool drawn = front && gameSize(w, h);
+            if (drawn || !front) shown = now; else if (now - shown > 2000) window.isOpen = false, log("the game's window can't be found, so the key window closed");
+            if (drawn) {
+                const std::string was = lookKey();
+                window.frame(canvas, {m.x, m.y, (m.buttons & 1) != 0}, tracker, now, w, h); pointer(m.x, m.y, w, h);
+                for (auto& d : window.done) log("window: %s", d.c_str());
+                window.done.clear(); if (was != lookKey()) wait = true, last = "Hold it on foot for 1 second";
+            }
+            if (!window.isOpen) closing = now, tracker.take(), log("window closed");
+        }
+        // the game gets its input back once the keys are up, so what closed the window does nothing in the game
+        if (owner && !window.isOpen && now - closing > 60 && (tracker.all().empty() || now - closing > 3000)) p_inputOwnerPop(owner), owner = 0;
+        const std::string lookBehind = lookKey();
+        if (wait && !tracker.down(lookBehind)) wait = false;
+
         const Entity me = native<Entity>(PLAYER_PED_ID, {});
         if (!me.a && !me.b) { held = false; continue; }
-        if (!ready) ready = true, log("the player is in the world, Enter can be tested");
-        const bool foot = yes(IS_PED_ON_FOOT, {me.a, me.b}), down = p_keyIsDown(VK_RETURN) && foot;
+        if (!ready) ready = true, log("the player is in the world, keys can be tested");
+        const bool foot = yes(IS_PED_ON_FOOT, {me.a, me.b}), down = !owner && !wait && foot && !lookBehind.empty() && tracker.down(lookBehind);
+        if (foot && !lookBehind.empty() && !keys::isMouse(lookBehind)) {   // what the key did before doesn't happen as well
+            if (int vk = keys::vkOf(lookBehind)) p_blockGameKey(vk);
+            if (int vk = tracker.arrivedAs(lookBehind)) p_blockGameKey(vk);
+        }
         if (down && !held) {
-            held = true; press++; frames = sent = seen = behind = 0; turned = 0; since = GetTickCount64();
+            held = true; press++; frames = sent = seen = behind = 0; turned = 0; since = now;
             before = native<float>(CAM_RELATIVE_HEADING, {}); wasBehind = yes(CAM_LOOKING_BEHIND, {});
-            log("press %d, way %d: camera at %.1f degrees, looking behind already: %s", press, way, before, wasBehind ? "yes" : "no");
+            log("press %d of %s, way %d: camera at %.1f degrees, looking behind already: %s", press, lookBehind.c_str(), way, before, wasBehind ? "yes" : "no");
         }
         if (down) {
             frames++; if (way == 1 ? sendByNative() : writeValue(1)) sent++;
@@ -162,21 +224,21 @@ void run() {
             if (d > turned) turned = d;
         } else if (held) {
             held = false; if (way == 2) writeValue(0);
-            const auto ms = GetTickCount64() - since; const bool ok = behind > 0 && !wasBehind;
+            const auto ms = now - since; const bool ok = behind > 0 && !wasBehind, wheel = lookBehind.rfind("Wheel", 0) == 0;
             log("press %d let go after %llu ms, %d frames: sent %d, game saw the action %d, game says looking behind %d, camera turned up to %.1f degrees", press, static_cast<unsigned long long>(ms), frames, sent, seen, behind, turned);
-            char t[160];
-            if (ok) snprintf(t, sizeof t, "Way %d WORKED: the game looked behind", way), log("RESULT press %d: way %d WORKED%s", press, way, clean ? ", without truekeys" : " (but truekeys was on)");
-            else if (ms < 500) snprintf(t, sizeof t, "Too short, hold Enter for 1 second"), log("RESULT press %d: too short to tell", press);
+            const std::string k = keys::label(lookBehind);
+            if (ok) last = "WORKED with " + k + " (way " + std::to_string(way) + ")", log("RESULT press %d: %s WORKED, way %d%s", press, lookBehind.c_str(), way, clean ? ", without truekeys" : " (but truekeys was on)");
+            else if (ms < 500) last = wheel ? "The wheel is too short for this test" : "Too short, hold " + k + " for 1 second", log("RESULT press %d: too short to tell", press);
             else {
-                log("RESULT press %d: way %d did NOT look behind", press, way);
-                snprintf(t, sizeof t, "Way %d did not work", way);
-                if (way2) way = 3 - way, snprintf(t + strlen(t), sizeof t - strlen(t), ". Hold Enter again to try way %d", way);
+                log("RESULT press %d: way %d did NOT look behind", press, way); last = "Way " + std::to_string(way) + " did not work";
+                if (way2) way = 3 - way, last += ". Hold " + k + " again to try way " + std::to_string(way);
             }
-            last = t;
         }
-        p_drawRect(0.01f, 0.012f, 0.40f, 0.062f, 0x101418D0);
-        p_drawText(clean ? "ViceKeys test: truekeys is OFF" : "ViceKeys test: truekeys is still ON", 0.018f, 0.018f, 0.022f, clean ? 0x8CE99AFF : 0xFFB454FF, 0);
-        p_drawText(foot ? last.c_str() : "Get out and stand on foot", 0.018f, 0.044f, 0.022f, 0xFFFFFFFF, 0);
+        if (window.isOpen) continue;
+        p_drawRect(0.01f, 0.012f, 0.46f, 0.088f, 0x101418D0);
+        p_drawText(clean ? "ViceKeys: truekeys is OFF" : "ViceKeys: truekeys is still ON", 0.018f, 0.018f, 0.022f, clean ? 0x8CE99AFF : 0xFFB454FF, 0);
+        p_drawText(("Look behind: " + (lookBehind.empty() ? std::string("no key") : keys::label(lookBehind)) + "      Change keys: " + keys::label(set.openKey)).c_str(), 0.018f, 0.044f, 0.022f, 0xFFFFFFFF, 0);
+        p_drawText(foot ? last.c_str() : "Get out and stand on foot", 0.018f, 0.070f, 0.022f, 0xC8D0D8FF, 0);
     }
 }
 void scriptMain() {
@@ -185,7 +247,7 @@ void scriptMain() {
 }
 DWORD WINAPI waitForHook(void*) {
     std::error_code e; fs::create_directories(logFile.parent_path(), e); fs::remove(logFile, e);
-    log("ViceKeys look behind test 1, waiting for ViceHook");
+    log("ViceKeys 0.2, waiting for ViceHook");
     for (int i = 0; i < 3000; i++, Sleep(100)) {
         HMODULE v = GetModuleHandleW(L"ViceHook.dll"); if (!v) continue;
         const char* missing = nullptr;
@@ -193,7 +255,7 @@ DWORD WINAPI waitForHook(void*) {
         EXPORTS(X)
 #undef X
         if (missing) { log("this ViceHook has no %s", missing); return 0; }
-        p_scriptRegister(self, scriptMain); log("ViceHook found, script registered");
+        p_keyboardHandlerRegister(onKey); p_scriptRegister(self, scriptMain); log("ViceHook found, script registered");
         return 0;
     }
     log("ViceHook never came"); return 0;
@@ -205,7 +267,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     self = module; DisableThreadLibraryCalls(module);
     HMODULE pin; GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<LPCWSTR>(&waitForHook), &pin);
     wchar_t at[2048]; DWORD n = GetModuleFileNameW(module, at, 2048); if (!n || n >= 2048) return TRUE;
-    try { logFile = fs::path(at).parent_path() / "ViceKeys" / "look-behind-test.log"; } catch (...) { return TRUE; }
+    try { logFile = fs::path(at).parent_path() / "ViceKeys" / "vicekeys.log"; } catch (...) { return TRUE; }
     if (HANDLE t = CreateThread(nullptr, 0, waitForHook, nullptr, 0, nullptr)) CloseHandle(t);
     return TRUE;
 }

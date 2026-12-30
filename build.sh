@@ -1,10 +1,10 @@
 #!/bin/sh
-# Builds dist/ViceKeysTest.dll with zig's C++ compiler (pip install ziglang), then writes the SHA-256 of every DLL
+# Builds dist/ViceKeys.dll with zig's C++ compiler (pip install ziglang), then writes the SHA-256 of every DLL
 # in dist to dist/SHA256SUMS.txt and into README.md.
 # PYTHON picks another python, e.g. PYTHON=/path/to/venv/python ./build.sh
 cd "$(dirname "$0")" && mkdir -p dist || exit 1
 "${PYTHON:-python}" -m ziglang c++ -target x86_64-windows-gnu -std=c++17 -O2 -DNDEBUG -DUNICODE -Wall -Wextra \
-    -Wno-cast-function-type -shared -s test/look_behind_test.cpp -o dist/ViceKeysTest.dll || exit 1
+    -Wno-cast-function-type -shared -s src/vicekeys.cpp src/keys.cpp src/settings.cpp src/window.cpp -o dist/ViceKeys.dll || exit 1
 rm -f dist/*.pdb dist/*.lib
 (cd dist && sha256sum -b -- *.dll > SHA256SUMS.txt) || exit 1
 awk 'FNR == NR { sums = sums $0 "\n"; next }

@@ -1,5 +1,5 @@
-// A stand-in for ViceHook.dll and the game, to try ViceKeysTest.dll on the desktop. GPL-3.0.
-// Three presses of Enter: 0.2 s, 1 s, 1 s. FAKE_NATIVE=0: the game ignores way 1. The camera looks behind while it gets the action.
+// A stand-in for ViceHook.dll and the game, to try ViceKeys.dll on the desktop. GPL-3.0.
+// Enter for 1 s, twice. Then vicekeys.ini puts the action on Mouse 4: Enter (nothing may happen), Mouse 4. FAKE_NATIVE=0: the game ignores way 1. The camera looks behind while it gets the action.
 #include <windows.h>
 #include <cstdint>
 #include <cstdio>
@@ -12,8 +12,24 @@ static bool way1() { const char* e = getenv("FAKE_NATIVE"); return !e || *e != '
 static bool behind() { return (way1() && frame - sentFrame <= 1) || rowValue[1] != 0; }
 static uintptr_t resolve(uintptr_t, uint8_t, uint16_t, uint8_t) { return reinterpret_cast<uintptr_t>(action); }
 API void scriptRegister(HMODULE, void (*f)()) { t0 = GetTickCount64(); CreateThread(nullptr, 0, [](void* p) -> DWORD { reinterpret_cast<void (*)()>(p)(); return 0; }, reinterpret_cast<void*>(f), 0, nullptr); }
-API void scriptWait(DWORD ms) { frame++; Sleep(ms ? ms : 10); }
-API BOOL keyIsDown(int) { auto t = GetTickCount64() - t0; return (t > 500 && t < 700) || (t > 1200 && t < 2200) || (t > 2700 && t < 3700); }
+using Handler = void (*)(DWORD, WORD, BYTE, BOOL, BOOL, BOOL, BOOL); static Handler handler; static bool enterDown;
+static bool during(ULONGLONG a, ULONGLONG b) { auto t = GetTickCount64() - t0; return t > a && t < b; }
+static bool enter() { return during(500, 1500) || during(2000, 3000) || during(5500, 6500); }
+API void keyboardHandlerRegister(Handler h) { handler = h; }
+API void scriptWait(DWORD ms) {
+    frame++; Sleep(ms ? ms : 10);
+    if (enter() != enterDown) enterDown = !enterDown, handler(VK_RETURN, 1, 0x1C, FALSE, FALSE, !enterDown, !enterDown);
+    static bool wrote; if (!wrote && during(3500, 9000)) { wrote = true; if (FILE* f = fopen("mods/ViceKeys/vicekeys.ini", "wb")) fputs("[options]\nopen_key = Minus\n[foot]\nMouse4 = LOOK_BEHIND\n", f), fclose(f); }
+}
+API BOOL keyIsDown(int vk) { return vk == VK_RETURN ? enter() : vk == VK_XBUTTON1 ? during(7000, 8000) : FALSE; }
+API BOOL getMouseState(void* m) { memset(static_cast<char*>(m) + 4, 0, 20); return TRUE; }
+API int inputOwnerPush(HMODULE, const char*, uint32_t) { return 1; }
+API void inputOwnerPop(int) {}
+API void blockGameKey(int) {}
+API void drawGradient(float, float, float, float, uint32_t, uint32_t, int, float, float) {}
+API void drawTextFont(const char*, float, float, float, uint32_t, int, int) {}
+API float getTextWidthFont(const char*, float, int) { return 0; }
+API void drawPoly(const float*, int, uint32_t) {}
 API void drawText(const char*, float, float, float, uint32_t, int) {}
 API void drawRect(float, float, float, float, uint32_t) {}
 API void nativeInit(uint64_t i) { id = i; n = 0; }
@@ -37,7 +53,7 @@ API void* getGameImage(size_t* size) {   // the same places as in the game, with
     if (image) return image;
     image = static_cast<uint8_t*>(VirtualAlloc(nullptr, *size, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
     static const uint8_t b[] = {
-#include "resolve_bytes.inc"
+#include "../src/resolve_bytes.inc"
     };
     uint8_t* f = image + 0x501BDD0; memcpy(f, b, sizeof b);
     // the test reads the bytes once, then calls: by then a jump stands there
