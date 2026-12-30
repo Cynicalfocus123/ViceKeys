@@ -1,5 +1,5 @@
 // The key layout (vicekeys.ini): reading, what each key does, and edits that keep every other line as it was.
-// Ported to C++ from the reference key-layout editor (GPL-3.0). See NOTICE.txt for attribution.
+// Ported to C++ from the reference key-layout editor (GPL-3.0). See LICENSE for the credits.
 #pragma once
 #include <algorithm>
 #include <functional>

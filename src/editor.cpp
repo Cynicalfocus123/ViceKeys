@@ -19,6 +19,9 @@ struct GroupDef { const char* id, *title, *section, *stateId, *note; };
 const GroupDef GROUPS[] = {
     {"foot", "On foot", "foot", "foot", "Walking, running and on-foot actions."},
     {"aim", "Aiming", "aim", "aim", "While the aim key is held."},
+    {"melee", "No gun in hand", "melee", "melee", "Punching and grabbing, while no gun is in your hand."},
+    {"wheel", "Weapon wheel", "wheel", "wheel", "While the weapon wheel is open."},
+    {"parachute", "Parachute", "foot", "parachute", "Falling with a parachute."},
     {"car", "Car", "car", "car", "Driving a car."},
     {"motorbike", "Motorbike", "motorbike", "motorbike", "Riding a motorbike."},
     {"bicycle", "Bicycle", "bicycle", "bicycle", "Riding a bicycle."},
@@ -27,8 +30,11 @@ const GroupDef GROUPS[] = {
     {"heli", "Helicopter", "heli", "heli", "Flying a helicopter."},
     {"menu", "Menu", "menu", "menu", "Pause menu, shops, cutscenes and prompts."},
     {"map", "Map", "map", "map", "The world map."},
-    {"phone", "Phone", "native", "", "Phone calls and phone-screen actions."}
+    {"phone", "Phone", "native", "", "Phone calls and phone-screen actions."},
+    {"lockpick", "Minigames", "foot", "lockpick", "Fishing, arcade, barbecue, lockpicking and other minigames."},
+    {"other", "More actions", "native", "", "Every action that is in no other list."}
 };
+bool nativeGroup(const string& g) { return g == "phone" || g == "other"; }   // edits go straight to the [native] rows
 const GroupDef* def(const string& id) { for (auto& g : GROUPS) if (id == g.id) return &g; return nullptr; }
 string low(string s) { for (char& c : s) if (c >= 'A' && c <= 'Z') c += 32; return s; }
 string join(const vector<string>& v, const char* sep = " ") { string o; for (auto& s : v) o += (o.empty() ? "" : sep) + s; return o; }
@@ -63,7 +69,7 @@ int commonBucket(const string& raw) {
     if (a == "SPRINT" || (startsWith(a, "VEH_") && has("SPRINT"))) return 1;
     if (a == "JUMP" || a == "VEH_JUMP" || a == "VEH_PUSHBIKE_JUMP") return 2;
     if (a == "DUCK" || a == "VEH_DUCK" || has("CROUCH")) return 3;
-    if (has("AIM")) return 4;
+    if (has("AIM") || startsWith(a, "SNIPER_ZOOM_IN_S") || startsWith(a, "SNIPER_ZOOM_OUT_S")) return 4;
     if (has("ATTACK") || has("SHOOT")) return 5;
     if (has("RELOAD")) return 6;
     if (a == "ENTER" || a == "VEH_ENTER" || has("ENTER_VEHICLE")) return 7;
@@ -77,6 +83,8 @@ bool hasActionInRow(const core::Row& r, const string& a) {
     return (r.kind == core::Row::Also || r.kind == core::Row::Group) && hasWord(r.members, a);
 }
 string cleanPresetName(const string& n) { return Store::cleanName(n); }
+bool stick(const string& a) { for (auto* e : {"_LR", "_UD", "_ONLY", "AXIS_X", "AXIS_Y", "STICK_X", "STICK_Y", "CURSOR_X", "CURSOR_Y", "CROSSHAIR_X", "CROSSHAIR_Y", "DOCUMENT_SCROLL"}) { const string x = e; if (a.size() >= x.size() && !a.compare(a.size() - x.size(), string::npos, x)) return true; } return false; }
+bool phoneAction(const string& n) { auto* a = core::findAction(n); return startsWith(n, "PHONE") || startsWith(n, "CELLPHONE") || (a && a->context && string(a->context) == "phone"); }
 bool sameName(const string& a, const string& b) { return core::upper(a) == core::upper(b); }
 }
 
@@ -96,8 +104,9 @@ int ViceEditor::commonRank(const string& action) { return commonBucket(action); 
 std::map<std::string, std::set<std::string>> ViceEditor::keysForGroup(const core::Doc& d, const string& g) const {
     std::map<string, std::set<string>> out;
     core::Model m(d);
-    if (g == "phone") {
-        for (auto& n : m.native) for (auto& w : n.words) { string a = directAction(w); if (startsWith(a, "PHONE") || startsWith(a, "CELLPHONE")) out[a].insert(n.key); }
+    if (nativeGroup(g)) {
+        const std::set<string> rest = g == "other" ? otherActions() : std::set<string>{};
+        for (auto& n : m.native) for (auto& w : n.words) { string a = directAction(w); if (g == "other" ? rest.count(a) && !core::internalKey(n.key) : startsWith(a, "PHONE") || startsWith(a, "CELLPHONE")) out[a].insert(n.key); }
         return out;
     }
     const GroupDef* gd = def(g); if (!gd || !*gd->stateId) return out;
@@ -113,10 +122,24 @@ std::map<std::string, std::set<std::string>> ViceEditor::keysForGroup(const core
     return out;
 }
 std::set<std::string> ViceEditor::actionsForGroup(const core::Doc& d, const string& g) const {
+    if (g == "other") return otherActions();
     std::set<string> out; auto ks = keysForGroup(d, g);
     for (auto& e : ks) out.insert(e.first);
-    if (g == "phone") for (auto& a : core::ACTIONS) { string n = a.name; if (startsWith(n, "PHONE") || startsWith(n, "CELLPHONE") || (a.context && string(a.context) == "phone")) out.insert(n); }
+    if (g == "phone") for (auto& a : core::ACTIONS) if (phoneAction(a.name)) out.insert(a.name);
+    // Offered in these lists also when no key has them yet, so that they can be picked.
+    if (g == "foot" || g == "aim") for (auto* a : {"SNIPER_ZOOM_IN_SECONDARY", "SNIPER_ZOOM_OUT_SECONDARY", "ACCURATE_AIM", "SWITCH_SHOULDER", "SPECIAL_ABILITY"}) out.insert(a);
     return out;
+}
+// Everything a key can do in the game that no other list shows.
+const std::set<std::string>& ViceEditor::otherActions() const {
+    static const std::set<string> rest = [&] {
+        std::set<string> shown, o; const core::Doc usual = Store::original();
+        for (auto& g : GROUPS) if (string(g.id) != "other") for (auto& a : actionsForGroup(usual, g.id)) shown.insert(a);
+        core::Model m(usual); for (auto& s : m.sections) for (auto& b : s.binds) for (auto& w : b.words) shown.insert(directAction(w));   // the radio menu and the like have sections of their own
+        for (auto& a : core::ACTIONS) if (a.control == 1 && !stick(a.name) && !shown.count(a.name)) o.insert(a.name);
+        return o;
+    }();
+    return rest;
 }
 std::set<std::string> ViceEditor::defaultActions(const string& g) const { return actionsForGroup(original, g); }
 
@@ -133,11 +156,13 @@ void ViceEditor::refresh() {
             std::sort(x.keys.begin(), x.keys.end(), [](const string& a, const string& b) { return keyText(a) < keyText(b); });
             v.actions.push_back(std::move(x));
         }
-        std::sort(v.actions.begin(), v.actions.end(), [](const ActionView& a, const ActionView& b) {
+        const bool aiming = v.id == "aim";
+        std::sort(v.actions.begin(), v.actions.end(), [&](const ActionView& a, const ActionView& b) {
             int ra = commonBucket(a.name), rb = commonBucket(b.name);
             bool ca = ra >= 0, cb = rb >= 0;
+            if (aiming) { if (ra >= 4 && ra <= 6) ra -= 10; if (rb >= 4 && rb <= 6) rb -= 10; }   // aim, zoom, shoot and reload come first there
             if (ca != cb) return ca;                    // common actions first, Advanced (and unnamed) last
-            if (ca && ra != rb) return ra < rb;
+            if (ca && cb && ra != rb) return ra < rb;
             string x = low(a.label), y = low(b.label);
             return x == y ? a.name < b.name : x < y;
         });
@@ -209,7 +234,7 @@ bool ViceEditor::applyDoc(const core::Doc& next, const string& done, bool snapsh
 bool ViceEditor::openFolder(const fs::path& at) {
     folder = at; store.open(at); activePreset = store.setting("preset", ""); if (!reload()) return false;
     original = Store::original(); savedText = doc.text(); loaded = true; undoStack.clear(); redoStack.clear(); group = "foot"; selected.clear(); query.clear(); selectedKey = "Space";
-    refresh(); if (selected.empty()) say("Open a group to see its actions.", true); else say("Ready. Changes are written with Save.", true);
+    refresh(); if (selected.empty()) say("Open a group to see its actions.", true); else say("Ready. Change your keys, then click Save.", true);
     return true;
 }
 bool ViceEditor::reload() {
@@ -233,7 +258,7 @@ std::vector<SearchHit> ViceEditor::search(const string& q) const {
     vector<SearchHit> out; auto tokens = splitWords(q); if (tokens.empty()) return out;
     for (auto& g : views) for (auto& a : g.actions) {
         string keysText; for (auto& k : a.keys) keysText += " " + k + " " + keyText(k);
-        string hay = low(a.label + " " + a.name + " " + keysText + " " + g.title);
+        string hay = low(a.label + " " + a.name + " " + a.description + " " + keysText + " " + g.title);
         bool all = true; for (auto& t : tokens) if (hay.find(t) == string::npos) { all = false; break; }
         if (all) { SearchHit h; h.group = g.id; h.action = a.name; h.label = a.label; for (auto& k : a.keys) h.keys += (h.keys.empty() ? "" : "  ·  ") + keyText(k); out.push_back(h); }
     }
@@ -275,7 +300,7 @@ bool ViceEditor::addActionRaw(const string& g, const string& key, const string& 
     auto ks = keysForGroup(d, g); auto it = ks.find(a);
     if (it != ks.end() && it->second.count(k)) { error = keyText(k) + " already does " + actionLabel(a) + " here."; return false; }
     core::Doc old = d;
-    if (g == "phone") {
+    if (nativeGroup(g)) {
         const core::Range* native = nullptr; for (auto& r : d.sections()) if (r.name == "native") native = &r;
         if (!native) { error = "This file has no [native] section."; return false; }
         int at = native->header + 1; for (int i = native->start; i < native->end; i++) if (d.lines[i].kind == core::Line::Bind) at = i + 1;
@@ -348,7 +373,7 @@ bool ViceEditor::removeActionRaw(const string& g, const string& key, const strin
         }
         d.remove(gone); return hit;
     };
-    if (g == "phone") { removeFromNative(k); return d.text() != old; }
+    if (nativeGroup(g)) { removeFromNative(k); return d.text() != old; }
     const GroupDef* gd = def(g); if (!gd || !*gd->stateId) return false;
     auto* st = core::state(gd->stateId); if (!st) return false;
     auto rows = core::keyRows(core::Model(d), core::stateView(core::Model(d), *st).keys[k]);
@@ -400,7 +425,7 @@ bool ViceEditor::addActionToKey(const string& g, const string& key, const string
 bool ViceEditor::unbindKey(const string& g, const string& key) {
     string k = core::canonKey(key); if (k.empty() || !def(g)) return false;
     core::Doc d = doc;
-    if (g == "phone") {
+    if (nativeGroup(g)) {
         for (auto& a : keyActions(g, k, d)) removeActionRaw(g, k, a, d);
     } else {
         const GroupDef* gd = def(g); if (!gd || !*gd->stateId) return false;
@@ -412,7 +437,7 @@ bool ViceEditor::unbindKey(const string& g, const string& key) {
 bool ViceEditor::resetKey(const string& g, const string& key) {
     string k = core::canonKey(key); if (k.empty() || !def(g)) return false;
     core::Doc d = doc;
-    if (g == "phone") {
+    if (nativeGroup(g)) {
         for (auto& a : keyActions(g, k, d)) removeActionRaw(g, k, a, d);
         string err; for (auto& a : keyActions(g, k, original)) addActionRaw(g, k, a, d, err);
     } else {
@@ -465,7 +490,7 @@ bool ViceEditor::redo() {
 bool ViceEditor::save() {
     if (!loaded) return false;
     if (!store.save(doc)) { say("Not saved. " + store.error, false); return false; }
-    savedText = doc.text(); say("Saved. The game picks this up without a restart.", true); return true;
+    savedText = doc.text(); say("Saved. If the game is running, your new keys work now. No restart needed.", true); return true;
 }
 bool ViceEditor::saveAs(const fs::path& file) {
     if (file.empty()) return false;
@@ -607,13 +632,17 @@ double ViceEditor::numberOption(const string& key, double fallback) const {
     if (end == v.c_str() || !std::isfinite(n)) return fallback;
     return std::max(0.1, std::min(100.0, n));
 }
-bool ViceEditor::setMouseSensitivity(bool aim, double value) {
+const ViceEditor::MouseNumber& ViceEditor::mouseNumber(int which) {
+    static const MouseNumber all[] = {{"mouse_sensitivity", "Mouse sensitivity", 8.0, 20, 0.5}, {"mouse_aim_sensitivity", "Aim sensitivity", 5.0, 20, 0.5}, {"mouse_vertical", "Up / down speed", 1.0, 4, 0.1}};
+    return all[which < 0 || which > 2 ? 0 : which];
+}
+bool ViceEditor::setMouseSensitivity(int which, double value) {
     if (!std::isfinite(value)) { say("Enter a number from 0.1 to 100.", false); return false; }
     value = std::max(0.1, std::min(100.0, value));
     std::ostringstream os; os << std::fixed << std::setprecision(1) << value;
-    core::Edit e = core::setOption(doc, "options", aim ? "mouse_aim_sensitivity" : "mouse_sensitivity", os.str());
+    core::Edit e = core::setOption(doc, "options", mouseNumber(which).option, os.str());
     if (!e.error.empty()) { say(e.error, false); return false; }
-    return applyDoc(e.doc, string(aim ? "Aim sensitivity" : "Mouse sensitivity") + " set to " + os.str() + ".");
+    return applyDoc(e.doc, string(mouseNumber(which).name) + " set to " + os.str() + ".");
 }
 bool ViceEditor::setInvertY(bool on) {
     core::Edit e = core::setOption(doc, "options", "invert_y", on ? "on" : "off");

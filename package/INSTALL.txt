@@ -1,97 +1,110 @@
 VICEKEYS
-A keybind mod and a desktop keybind editor for GTA 6 on PC through the Darner launcher.
+Change your keyboard and mouse keys for GTA 6 on PC, played through Darner.
 
-ViceKeys has two parts:
-  ViceKeys.dll  runs in the game. It has no window and draws nothing.
-  ViceKeys.exe  is the normal desktop editor. It changes vicekeys.ini.
 
-ViceKeys does not edit Darner's native\bindings.ini or any other Darner-owned file. The DLL tells
-Darner that another program owns the keyboard for this run by setting DARNER_PC_CONTROLS=external.
+WHAT YOU NEED FIRST
+  - Your own legal copy of GTA 6
+  - GTA 6 that already starts through Darner
+  - ViceHook 0.37.0 or newer (ViceHook.dll) in Darner's "mods" folder
+    Get it here: github.com/0x000NULL/vicehook
 
 
 INSTALL
-1. Close the game.
-2. Right-click ViceKeys.zip, choose "Extract All", and open the new folder.
-3. Double-click Install.bat.
-4. It finds %LOCALAPPDATA%\darner\mods, copies ViceKeys.dll there, copies the editor to
-   mods\ViceKeys\ViceKeys.exe, and makes a "ViceKeys" shortcut on your desktop.
-5. If Darner is somewhere else, pick its mods folder when the installer asks.
-6. Start the game the way you always do.
-7. Double-click the ViceKeys desktop shortcut to change your keys.
-
-The install window checks the SHA-256 of both files and refuses to install a damaged download.
-You need ViceHook 0.37.0 or newer in the mods folder.
-
-
-USING THE EDITOR
-  Double-click ViceKeys on the desktop. It finds Darner and vicekeys.ini by itself; if it cannot,
-  it asks you to choose the folder.
-
-  Groups       On foot, Aiming, Car, Motorbike, Bicycle, Boat, Plane, Helicopter, Menu, Map, Phone
-  Actions/Keys Switch between editing one action and seeing every action on one key.
-  Keys view    Pick a group, then click a key on the keyboard/mouse picture or press it.
-               Add action, Move to another key, Unbind key and Reset to default are below the
-               list. Every action has its own Remove button; one key can hold many actions.
-  Search       Type an action name or a key name.
-  Set a key    Click an action, click "Add key", then press a key or mouse button. Esc cancels.
-  More keys    Add as many keys to one action as you want.
-  Delete       Click the × on a key chip.
-  Undo / Redo  Toolbar buttons, Ctrl+Z and Ctrl+Y.
-  Reset        Reset one action in its panel, or Reset all in the toolbar.
-  Duplicate    If a key is already used in that group, Keep both is the main button. The other
-               button says "Remove from the other N actions" with the real count; it takes the
-               key off all of them. The first 3 are listed, then "and N more".
-  Ordering     Move, sprint, jump, crouch, aim, shoot, reload, enter vehicle, weapon wheel,
-               phone and map come first under Common. The rest, including unnamed actions, are
-               under Advanced.
-  Presets      Presets page: Use, Save current keys as preset, Rename, Delete, Import, Export.
-               The preset in use is marked IN USE (or MODIFIED after changing its keys). Using
-               a preset backs up and saves your current keys first.
-  Import       After choosing a file, the preview shows its name, how many keys will change
-               and any problems. Choose Use now, Save as preset or Cancel. A file with problems
-               cannot be used. Use now backs up your current keys first.
-  Mouse        Mouse settings page: mouse sensitivity, aim sensitivity, Invert Y. Stored in
-               [options] of vicekeys.ini and covered by Undo.
-  Undo         Covers key and mouse changes, Use now, Use preset, and saved/renamed/deleted
-               presets. Ctrl+Z and Ctrl+Y still work on every page.
-  Save         Saves vicekeys.ini. A backup of the old keys is made first.
-  Save as      Saves the keys to another .ini path.
-  Export       Writes your current keys to an .ini file.
-  Closing      If changes are unsaved, ViceKeys asks whether to save them.
-
-Your keys and settings are in mods\ViceKeys\vicekeys.ini. Backups are in mods\ViceKeys\backups.
+  1. Close the game.
+  2. Download ViceKeys.zip.
+  3. Right-click ViceKeys.zip and choose "Extract All".
+  4. Open the new folder and double-click Install.bat.
+  5. The ViceKeys window opens and looks for launchers on this PC. This takes
+     up to one minute. You can pick a launcher as soon as you see it.
+     Darner is marked "Ready". Other launchers are marked "Not tested yet".
+     "Scan again" looks once more. "Browse..." lets you pick a folder yourself.
+  6. Pick your launcher and click "Install".
+     If ViceHook is missing, the window says so and shows the link above.
+     If it asks for a folder, choose Darner's "mods" folder.
+     It is normally here: %LOCALAPPDATA%\darner\mods
+  7. When it says "ViceKeys is installed", go back to the folder and click
+     ViceKeys.exe to set your keys. You also have a ViceKeys shortcut on
+     your desktop that does the same.
 
 
-MOUSE CAMERA
-The DLL provides mouse camera and aiming because Darner does not do it while external input owns
-the keyboard. The [options] section of vicekeys.ini has:
+CHANGE YOUR KEYS
+  1. Double-click ViceKeys.exe in the folder, or ViceKeys on your desktop.
+  2. Choose a group on the left, for example "On foot" or "Car".
+  3. Click an action, for example "Jump".
+  4. Click "Add key", then press the key or mouse button you want.
+     Press Esc to cancel.
+  5. To remove a key, click the x next to it.
+  6. Click "Save".
 
-  mouse_camera = on
-  mouse_sensitivity = 8.0
-  mouse_aim_sensitivity = 5.0
-  invert_y = off
+  Made a mistake? Click "Undo".
+  Can't find an action? Type its name in the search box.
+  Scroll bars and the mouse wheel move long lists. Up, Down, Page Up,
+  Page Down, Home and End also scroll the list under the mouse.
 
-Set invert_y = on, or lower either sensitivity number, then Save in the editor or edit the file.
-The game reloads the file without a restart.
+  KEYBOARD LAYOUT
+  Click "Keyboard layout" at the top to see every action on one key.
+  Pick a group, then click a key on the keyboard or mouse picture.
+  You can also just press the key. The list shows every action on it.
+  Use "Add action", "Move to another key", "Unbind key" or
+  "Reset to default". Each action has its own "Remove" button.
+
+  PRESETS
+  Click "Presets" at the top.
+  "Save current keys as preset" keeps a copy of your keys under a name.
+  "Use" switches to a preset and backs up your current keys first.
+  "Rename", "Export" and "Delete" manage the presets in the list.
+  "Import" brings in an .ini file as a preset or replaces your keys.
+  The preset in use is marked "IN USE".
+
+  MOUSE SETTINGS
+  Click "Mouse settings" at the top.
+  Change mouse sensitivity, aim sensitivity, up / down speed and Invert.
+  Click "Save" to keep the values.
 
 
-REAL-GAME CHECKS
-The fake-game tests do not prove how the real Darner build reacts. After installing, check:
-1. The start menu, loading screen, world, pause menu, map and phone respond and Darner's own keys
-   do not react a second time.
-2. W, A, S, D, Space, Enter and release work on foot.
-3. Mouse camera, aiming, invert_y and sensitivity feel right.
-4. Mouse wheel works in menus, the map and the weapon wheel.
-5. A 300 ms freeze or pause does not leave keys stuck.
-6. Holding a key, Alt+Tab, returning and releasing does not stick.
-7. Adding a key in the editor and saving reaches the running game without a restart.
-8. F14 and F24 held together for focus mode.
-9. If DARNER_PC_CONTROLS=external is not honoured, send mods\ViceKeys\vicekeys.log.
+PLAY
+  Start GTA 6 through Darner, the way you always do.
+  You don't need to keep the ViceKeys window open.
 
 
-REMOVE
-Close the game. Run Install.bat again, or remove ViceKeys.dll from the mods folder, the
-mods\ViceKeys folder, and the ViceKeys desktop shortcut. Your settings stay until you remove the
-ViceKeys folder.
+DO I HAVE TO RESTART THE GAME?
+  Changing keys                          NO. Press Alt+Tab, change the key and
+                                         click "Save". It works right away.
+  Using a preset or importing keys       NO. It works right away too.
+  Changing mouse settings                NO. Click "Save".
+  Installing, updating or uninstalling   YES. Close the game first, then
+                                         start it again.
 
-GPL-3.0. See LICENSE.txt. Attribution is in NOTICE.txt.
+
+SHARE OR BACK UP YOUR KEYS
+  Export   saves your keys to a file.
+  Import   loads keys from a file. ViceKeys checks the file, shows its name,
+           how many keys will change and any problems. Then choose "Use now",
+           "Save as preset" or "Cancel". Your current keys are backed up first.
+
+
+IF SOMETHING DOESN'T WORK
+  - No keys work: check that ViceHook.dll and ViceKeys.dll are both in
+    Darner's "mods" folder, then restart the game.
+  - Two things happen on one key: remove other key mods from the "mods" folder.
+  - You want your normal Darner keys back: use the Uninstall button (below).
+  - Still stuck: send us vicekeys.log and the newest vicekeys-run
+    file from mods\ViceKeys
+
+
+UNINSTALL
+  1. Close the game.
+  2. Open ViceKeys.zip again and run Install.bat.
+  3. Pick your launcher, then click the "Uninstall" button.
+  4. It removes ViceKeys.dll (or ViceKeys.asi), ViceKeys.exe and the
+     ViceKeys shortcut. Your saved keys stay in mods\ViceKeys.
+  Darner's own keys work again the next time you start the game.
+
+
+ABOUT THE GAME
+  You need your own legal copy of GTA 6. ViceKeys does not contain any game
+  files from Rockstar Games' GTA 6. It is a fan-made mod and is not made,
+  approved or supported by Rockstar Games or Take-Two Interactive.
+
+
+ViceKeys is free software (GPL-3.0). See LICENSE.txt.

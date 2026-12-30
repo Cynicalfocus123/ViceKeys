@@ -191,7 +191,7 @@ string prettify(const string& word) {
         {"VEH_PLANE_THROTTLE_DOWN", "Plane slower"}, {"VEH_FLY_YAW_LEFT", "Turn nose left"}, {"VEH_FLY_YAW_RIGHT", "Turn nose right"}, {"VEH_FLY_ATTACK", "Fire"},
         {"VEH_PLANE_ATTACK", "Fire, plane"}, {"VEH_CAR_BOOST", "Nitro"}, {"VEH_HANDBRAKE", "Handbrake"}, {"VEH_HORN", "Horn"}, {"VEHICLE_MELEE", "Kick from vehicle"},
         {"NEXT_CAMERA", "Camera view"}, {"QUICK_THROW", "Quick throw"}, {"FRONTEND_ACCEPT", "Accept"}, {"FRONTEND_CANCEL", "Back"}, {"FRONTEND_PAUSE", "Pause menu"},
-        {"VEH_ACCELERATE", "Accelerate"}, {"VEH_BRAKE", "Brake"}, {"VEH_DUCK", "Duck in vehicle"}};
+        {"VEH_ACCELERATE", "Accelerate"}, {"VEH_BRAKE", "Brake / reverse"}, {"VEH_DUCK", "Duck in vehicle"}};
     if (auto it = plain.find(upper(w)); it != plain.end()) return it->second;
     if (auto* a = findAction(w)) return a->label;
     if (byIndex(w)) return "Unnamed " + upper(w.substr(3));
@@ -201,6 +201,7 @@ string prettify(const string& word) {
 }
 static string classOf(const string& word) {
     string w = upper(word);
+    if (starts(w, "SNIPER_ZOOM") || w == "ACCURATE_AIM" || w == "SWITCH_SHOULDER") return "foot";   // gun actions, wherever their row stands
     auto any = [&](std::initializer_list<const char*> ps) { for (auto* p : ps) if (starts(w, p)) return true; return false; };
     if (any({"VEH_BOAT_", "VEH_OAR_"})) return "boat";
     if (any({"VEH_FLY_", "VEH_PLANE_"})) return "air";
@@ -349,6 +350,7 @@ bool countsIn(const string& state, const string& key, const string& action) {
     if (state == "menu" || state == "map") {
         const string a = upper(action);
         if (starts(a, "FRONTEND_") || starts(a, "GAME_MENU_") || starts(a, "SHOP_MENU_") || starts(a, "MAP_MENU_") || starts(a, "CELLPHONE_") || starts(a, "PHONE_") || starts(a, "RADIAL_MENU_")) return true;
+        for (auto* p : {"SHOP_", "FEED_", "POI_", "MAP_POI", "DOCUMENT_", "PROMPT_", "HUD_CARD", "HUD_STATS"}) if (starts(a, p)) return true;
         static const std::set<string> also = {"SELECT_RADAR_MODE", "MAINTAIN_RADAR_MODE", "REVEAL_HUD", "SKIP_CUTSCENE", "FEED_MESSAGE_START", "FEED_MESSAGE_ACCEPT", "FEED_MESSAGE_BACK", "FEED_MESSAGE_REJECT", "CONTEXT_A", "CONTEXT_B"};
         return also.count(a) != 0;
     }
@@ -568,7 +570,7 @@ std::vector<Issue> issues(const Model& m, const std::vector<View>& views) {
     auto acts = [&](const char* what, std::initializer_list<const char*> ps) {
         if (!any(find("car"), [&](const Control& x) { for (auto& w : x.words) for (auto* p : ps) if (starts(actionOf(w), p)) return true; return false; })) miss("car", what);
     };
-    acts("Accelerate", {"VEH_ACCELERATE"}); acts("Brake", {"VEH_BRAKE", "VEH_CAR_BRAKE"});
+    acts("Accelerate", {"VEH_ACCELERATE"}); acts("Brake / reverse", {"VEH_BRAKE", "VEH_CAR_BRAKE"});
     return o;
 }
 

@@ -106,7 +106,9 @@ public:
     // Mouse settings, stored in [options] of vicekeys.ini and covered by undo.
     std::string optionValue(const std::string& key, const std::string& fallback) const;
     double numberOption(const std::string& key, double fallback) const;
-    bool setMouseSensitivity(bool aim, double value);
+    struct MouseNumber { const char *option, *name; double usual, slider, step; };   // what the Mouse settings page changes
+    static const MouseNumber& mouseNumber(int which);   // 0 looking, 1 aiming, 2 up / down next to left / right
+    bool setMouseSensitivity(int which, double value);
     bool setInvertY(bool on);
 
 private:
@@ -134,6 +136,7 @@ private:
     bool removeKeyRaw(const std::string& g, const std::string& action, const std::string& key, core::Doc& d);
     std::map<std::string, std::set<std::string>> keysForGroup(const core::Doc& d, const std::string& g) const;
     std::set<std::string> actionsForGroup(const core::Doc& d, const std::string& g) const;
+    const std::set<std::string>& otherActions() const;
     std::set<std::string> defaultActions(const std::string& g) const;
     std::string groupSection(const std::string& g) const;
     const char* groupState(const std::string& g) const;

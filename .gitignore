@@ -1,4 +1,3 @@
-# the older mod this one grew out of, kept on this PC only
 /darner keybind mod/
 /build/
 *.obj
@@ -11,3 +10,5 @@
 /.zig-cache/
 /.zig-global/
 /.pip-temp/
+/dll/config/
+__pycache__/

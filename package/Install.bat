@@ -5,5 +5,11 @@ if not exist "%~dp0files\installer.ps1" (
   pause
   exit /b 1
 )
+echo.
+echo   ViceKeys installer
+echo   ------------------
+echo   The ViceKeys window opens in a few seconds.
+echo   Please keep this black window open until you are done.
+echo.
 powershell -NoProfile -STA -ExecutionPolicy Bypass -File "%~dp0files\installer.ps1" %*
 if errorlevel 1 pause

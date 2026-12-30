@@ -10,6 +10,7 @@ wheel_ms = 120
 mouse_camera = on
 mouse_sensitivity = 8.0
 mouse_aim_sensitivity = 5.0
+mouse_vertical = 1.0
 invert_y = off
 
 [native]

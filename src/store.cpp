@@ -25,7 +25,13 @@ bool Store::read(const path& p, string& out) {
 bool Store::write(const path& p, const string& text) {   // whole or not at all: a second file takes the place of the first
     std::error_code e; path t = p; t += ".new";
     { std::ofstream f(t, std::ios::binary | std::ios::trunc); f.write(text.data(), text.size()); f.flush();
-      if (!f) { error = "Couldn't write " + utf8(p.filename()) + "."; return false; } }
+      if (!f) {
+          error = "Couldn't write " + utf8(p.filename()) + ".";
+#ifdef _WIN32
+          if (GetFileAttributesW(p.parent_path().c_str()) == INVALID_FILE_ATTRIBUTES) error += " Its folder is gone.";
+          else error += " Windows does not let this copy of ViceKeys write there. Close it and open the installed ViceKeys with its desktop shortcut.";
+#endif
+          return false; } }
 #ifdef _WIN32
     for (int i = 0; i < 20; i++) { if (MoveFileExW(t.c_str(), p.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true; Sleep(10); }   // the game may be reading it
     if (DWORD a = GetFileAttributesW(p.c_str()); a != INVALID_FILE_ATTRIBUTES && a & FILE_ATTRIBUTE_READONLY) { fs::remove(t, e); error = utf8(p.filename()) + " is read-only. Turn that off in its Properties."; return false; }

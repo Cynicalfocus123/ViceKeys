@@ -1,6 +1,0 @@
-ViceKeys
-GPL-3.0. See LICENSE for the full license text.
-
-The key-layout format, action metadata, and parts of the key-layout parsing and editing code were adapted from the
-truekeys project (https://github.com/FiveNine/truekeys), which is licensed under GPL-3.0. Its code is not required at
-runtime and no truekeys file is installed by ViceKeys.
