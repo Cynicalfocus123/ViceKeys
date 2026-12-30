@@ -12,7 +12,7 @@ param(
     [switch]$Json
 )
 $ErrorActionPreference = 'Stop'
-$Version = '0.12'
+$Version = '0.13'
 $Here = $PSScriptRoot
 if (-not $Dll) { $Dll = Join-Path $Here 'ViceKeys.dll' }
 if (-not $Exe) { $Exe = Join-Path $Here '..\ViceKeys.exe'; if (-not (Test-Path -LiteralPath $Exe)) { $Exe = Join-Path $Here 'ViceKeys.exe' } }

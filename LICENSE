@@ -678,7 +678,7 @@ Public License instead of this License.  But first, please read
 ViceKeys is free software under the license above. Its full source is at https://github.com/Cynicalfocus123/ViceKeys
 
 The game part (dll/) is a modified version of truekeys 0.6.3 (https://github.com/FiveNine/truekeys, GPL-3.0), changed for
-ViceKeys and Darner on 2026-12-31: start-up, settings, key codes of changed buttons, brake, names. The key-layout format,
+ViceKeys and Darner on 2026-12-31: start-up, settings, key codes of changed buttons, names. The key-layout format,
 parts of the window (src/) and icons/build_icons.py are adapted from it too; its editor is based on ClearW0lf's (GPL-3.0).
 Pictures: Kenney "Input Prompts" 1.5a, CC0 1.0; number pad and stick pictures by the project above, GPL-3.0, Noto Sans labels
 (SIL OFL 1.1). Meter letters: DejaVu Sans Bold; Bitstream Vera and Arev copyright (c) 2003 Bitstream, Inc.

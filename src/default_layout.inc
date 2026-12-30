@@ -281,7 +281,6 @@ WheelDown = tap:key:Down
 
 [vehicle]
 Mouse3 =
-B = VEH_CAR_BOOST VEH_HORN
 W = LOCKPICK_LEFT_UD*-1 VEH_ACCELERATE*level VEH_CAR_ACCELERATE*level
 S = LOCKPICK_LEFT_UD
 A = @STEER_LEFT
@@ -350,6 +349,8 @@ Mouse2 = VEH_FLY_THROTTLE_DOWN
 Esc = key:Esc
 
 [plane : vehicle]
+Num8 =
+Num5 =
 Mouse1 = VEH_PLANE_THROTTLE_UP VEH_FLY_THROTTLE_UP
 Mouse2 = VEH_PLANE_THROTTLE_DOWN VEH_FLY_THROTTLE_DOWN
 A = VEH_PLANE_YAW_LEFT VEH_FLY_YAW_LEFT
@@ -387,6 +388,4 @@ WheelDown = key:Down
 WheelUp = key:Up
 WheelDown = key:Down
 Mouse3 = key:R
-Mouse4 = key:F13
-Mouse5 = key:E
 )INI"

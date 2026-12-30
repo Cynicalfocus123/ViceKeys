@@ -32,7 +32,7 @@ If Darner is installed somewhere else, the installer asks for its mods folder. Y
 - Each key plays the game's own action for where you are: on foot, in each kind of vehicle, in menus.
 - The mouse moves the camera directly, and works in menus, the map, the phone, the weapon wheel and the lock minigames.
 - Prompts show your keys instead of controller buttons.
-- S brakes and then reverses. Tap **Left Alt** to set the trigger pressure (gym, safe drill, revving).
+- Tap **Left Alt** to set the trigger pressure (gym, safe drill, revving).
 - A controller works too: press a button on it, and any key brings the keyboard back.
 - Saved key changes work right away.
 - If the game is not the supported build, ViceKeys stays off and Darner's own keys play.
@@ -73,9 +73,9 @@ These are the SHA-256 checksums of the files in `dist`, also in `dist/SHA256SUMS
 
 <!-- sha256 -->
 ```
-eaae5f16515ef341496eabe73125283becc3da6f9c98215ce87d56a126e793d6 *ViceKeys.dll
-36917e6033142c9acc536b1d343264a0372973405cdf10bcbb9f5d72de87f7ab *ViceKeys.exe
-97febfc10af6774a1f1f4e36716ea20af3f476756c86403c363e0c2501839a4f *ViceKeys.zip
+0d9babd26f37d1b02acea8381a71eab7c4d38ec3269c6b2e9c166af739cb032d *ViceKeys.dll
+30e2e53011d584e89ab3740bc3bf035d4dc1e8cdda3399a352ff944f2908fbec *ViceKeys.exe
+329be76333ff7408937e3171da2e2fba4bfbacb3e64a46137925345bffe2e183 *ViceKeys.zip
 ```
 <!-- /sha256 -->
 

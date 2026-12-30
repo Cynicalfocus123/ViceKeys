@@ -28,8 +28,7 @@ static BASE: AtomicUsize = AtomicUsize::new(0);
 /// The sources whose mappings are caught: LB (the wheel), L3 and R3 (focus mode's combo), the
 /// D-pad's left (the vehicle / radio menu), up, down and right (that menu's rail, the keypads'
 /// buttons).
-/// And LT (brake, aim), only to be named in the log: pressed as the trigger itself (`pad:LT`), see `brake` in lib.rs.
-const WATCH: [u32; 8] = [0x3008, 0x300A, 0x300D, 0x3003, 0x3000, 0x3002, 0x3001, 0x3009];
+const WATCH: [u32; 7] = [0x3008, 0x300A, 0x300D, 0x3003, 0x3000, 0x3002, 0x3001];
 
 type Lookup = unsafe extern "system" fn(*mut u8, *mut u8, *const u32) -> u64;
 

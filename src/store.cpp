@@ -1,5 +1,6 @@
 #include "store.hpp"
 #include "keys.hpp"
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -41,6 +42,37 @@ bool Store::write(const path& p, const string& text) {   // whole or not at all:
 #endif
 }
 static bool keep(Store& s, const string& text);
+// The window up to 0.12 listed the parts of one control one by one. Taking a single part off W or S left a key that no longer walked
+// or reversed. A direction with most of its parts gets the whole back, S gets its brakes back, and doubled keys of older layouts go.
+static string mend(const string& t) {
+    core::Doc d = core::Doc::parse(t); auto put = [&](int idx, const core::Words& w) { string v; for (auto& x : w) v += (v.empty() ? "" : " ") + x; d.edit(idx, nullptr, &v); };
+    std::vector<int> gone;
+    { core::Model m(d);
+      for (auto& s : m.sections) for (auto& b : s.binds) {
+          core::Words now = b.words;
+          for (auto* g : {"@LS_UP", "@LS_DOWN", "@LS_LEFT", "@LS_RIGHT", "@STEER_LEFT", "@STEER_RIGHT", "@PITCH_UP", "@PITCH_DOWN", "@ROLL_LEFT", "@ROLL_RIGHT"}) {
+              const core::Words parts = m.expand({g}); core::Words rest; for (auto& w : now) if (std::find(parts.begin(), parts.end(), w) == parts.end()) rest.push_back(w);
+              const size_t have = now.size() - rest.size(); if (parts.size() < 4 || have * 10 < parts.size() * 7) continue;
+              rest.insert(rest.begin(), g); now = rest;
+          }
+          if (now != b.words) put(b.idx, now);
+          if ((s.name == "car" || s.name == "motorbike") && b.key == "S" && b.words == core::Words{"VEH_CAR_BRAKE"}) gone.push_back(b.idx);
+          if (s.name == "vehicle" && b.key == "B" && b.words == core::Words{"VEH_CAR_BOOST", "VEH_HORN"}) gone.push_back(b.idx);
+          if (s.name == "map" && ((b.key == "Mouse4" && b.words == core::Words{"key:F13"}) || (b.key == "Mouse5" && b.words == core::Words{"key:E"}))) gone.push_back(b.idx);
+      } }
+    { core::Model m(d); const core::Words brakes = {"VEH_BRAKE", "VEH_CAR_BRAKE", "VEH_BOAT_BRAKE", "VEH_PUSHBIKE_FRONT_BRAKE"};
+      bool elsewhere = false; for (auto& n : m.native) for (auto& w : n.words) elsewhere = elsewhere || (n.key != "S" && std::find(brakes.begin(), brakes.end(), w) != brakes.end());
+      if (!elsewhere) for (auto& n : m.native) if (n.key == "S" && std::any_of(n.words.begin(), n.words.end(), [&](const string& w) { return std::find(brakes.begin(), brakes.end(), w) != brakes.end(); })) {
+          core::Words w = brakes; for (auto& x : n.words) if (std::find(brakes.begin(), brakes.end(), x) == brakes.end()) w.push_back(x);
+          if (w != n.words) put(n.idx, w); break;
+      } }
+    d.remove(gone);
+    core::Model m(d); if (auto* plane = m.section("plane")) {   // the two lean keys would pitch a plane as well, next to W and S
+        core::Words add; for (auto* k : {"Num8", "Num5"}) if (std::none_of(plane->binds.begin(), plane->binds.end(), [&](const core::Bind& b) { return b.key == k; })) add.push_back(string(k) + " =");
+        if (add.size() == 2) for (auto& r : d.sections()) if (r.name == "plane") { d.insert(r.header + 1, add); break; }
+    }
+    return d.text();
+}
 static const char LAYOUT[] =
 #include "default_layout.inc"
 ;
@@ -49,7 +81,15 @@ void Store::open(const path& folder) {
     std::error_code e; dir = folder; ini = dir / "vicekeys.ini"; note.clear();
     for (auto* d : {"presets", "backups", "import"}) fs::create_directories(dir / d, e);
     string t; const bool there = read(ini, t);
-    if (there && core::whyNotKeyFile(t).empty()) return;
+    if (there && core::whyNotKeyFile(t).empty()) {
+        if (setting("layout", "") == "2") return;
+        const string mended = mend(t);   // once only, and with a backup: what the player changes after this stays
+        if (mended == t || (keep(*this, t) && write(ini, mended))) {
+            setSetting("layout", "2");
+            if (mended != t) note = "Some keys had a part missing or two keys on one action. That is mended, and your keys before that are in backups.";
+        }
+        return;
+    }
     if (there) if (auto e = core::complete(core::Doc::parse(t), original()); e.error.empty() && e.notes.empty()) { keep(*this, t); write(ini, e.doc.text()); note = "vicekeys.ini had only some lines, the rest is filled in from the default"; return; }
     if (there) { fs::rename(ini, dir / "vicekeys-before.ini", e); note = "vicekeys.ini was not a full key layout, it is kept as vicekeys-before.ini"; }
     write(ini, LAYOUT);

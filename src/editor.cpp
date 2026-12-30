@@ -34,6 +34,41 @@ const GroupDef GROUPS[] = {
     {"lockpick", "Minigames", "foot", "lockpick", "Fishing, arcade, barbecue, lockpicking and other minigames."},
     {"other", "More actions", "native", "", "Every action that is in no other list."}
 };
+// One row for one thing the player does. The game has several actions for some of them (three brakes), and one action with two
+// ends for others (steer left / right). Those raw actions are not listed; the row stands for them, with a key of its own.
+struct Control { const char *name, *label, *what, *groups; vector<string> words; const char* primary; int rank; bool sweep; };
+// words: what the row puts on a key (@: a group of vicekeys.ini). primary: the word that tells a direction is on a key; none for buttons.
+// sweep: the key is all for this direction, so its other stick words go with it.
+const char *const WALK = " foot aim melee parachute lockpick ", *const DRIVE = " car motorbike bicycle boat ", *const FLY = " plane heli ", *const RIDE = " motorbike bicycle boat ", *const ANY = " car motorbike bicycle boat plane heli ";
+const vector<Control> CONTROLS = {
+    {"=MOVE_FORWARD", "Move forward", "Walk or run forward.", WALK, {"@LS_UP"}, "MOVE_UD*-1", 0, true},
+    {"=MOVE_BACKWARD", "Move backward", "Walk or run backward.", WALK, {"@LS_DOWN"}, "MOVE_UD", 0, true},
+    {"=MOVE_LEFT", "Move left", "Walk or run to the left.", WALK, {"@LS_LEFT"}, "MOVE_LR*-1", 0, true},
+    {"=MOVE_RIGHT", "Move right", "Walk or run to the right.", WALK, {"@LS_RIGHT"}, "MOVE_LR", 0, true},
+    {"=ACCELERATE", "Accelerate", "Drive forward.", DRIVE, {"VEH_ACCELERATE*level", "VEH_CAR_ACCELERATE*level", "VEH_BOAT_ACCELERATE", "VEH_OAR_DRIVEN_BOAT_ACCELERATE"}, nullptr, 0, false},
+    {"=REVERSE", "Reverse", "Brakes while you drive, and reverses once you stand still.", DRIVE, {"VEH_BRAKE", "VEH_CAR_BRAKE", "VEH_BOAT_BRAKE", "VEH_PUSHBIKE_FRONT_BRAKE"}, nullptr, 0, false},
+    {"=STEER_LEFT", "Steer left", "Steer to the left.", DRIVE, {"@STEER_LEFT"}, "VEH_MOVE_LR*-1", 0, true},
+    {"=STEER_RIGHT", "Steer right", "Steer to the right.", DRIVE, {"@STEER_RIGHT"}, "VEH_MOVE_LR", 0, true},
+    {"=HANDBRAKE", "Handbrake", "Pulls the handbrake.", DRIVE, {"VEH_HANDBRAKE", "VEH_HANDBRAKE_ALT"}, nullptr, 0, false},
+    {"=LEAN_FORWARD", "Lean forward", "Lean forward on the bike.", RIDE, {"@LEAN_FORWARD"}, "VEH_MOVE_UD*-1", 0, true},
+    {"=LEAN_BACK", "Lean back", "Lean back on the bike, for a wheelie.", RIDE, {"@LEAN_BACK"}, "VEH_MOVE_UD", 0, true},
+    {"=ARM_UP", "Crane arm up", "The arm of a crane, digger or tow truck.", " car ", {"VEH_ARTICULATED_ARM_MOVE_UD*-1", "VEH_MOVE_UD*-1"}, "VEH_ARTICULATED_ARM_MOVE_UD*-1", -1, true},
+    {"=ARM_DOWN", "Crane arm down", "The arm of a crane, digger or tow truck.", " car ", {"VEH_ARTICULATED_ARM_MOVE_UD", "VEH_MOVE_UD"}, "VEH_ARTICULATED_ARM_MOVE_UD", -1, true},
+    {"=LOCK_UP", "Lock tool up", "Stealing a car: moves the left lock tool. The mouse moves the right one.", DRIVE, {"LOCKPICK_LEFT_UD*-1"}, "LOCKPICK_LEFT_UD*-1", -1, false},
+    {"=LOCK_DOWN", "Lock tool down", "Stealing a car: moves the left lock tool. The mouse moves the right one.", DRIVE, {"LOCKPICK_LEFT_UD"}, "LOCKPICK_LEFT_UD", -1, false},
+    {"=PITCH_DOWN", "Nose down", "Points the aircraft down.", FLY, {"@PITCH_DOWN"}, "VEH_FLY_PITCH_UD*-1", 0, true},
+    {"=PITCH_UP", "Nose up", "Points the aircraft up.", FLY, {"@PITCH_UP"}, "VEH_FLY_PITCH_UD", 0, true},
+    {"=ROLL_LEFT", "Roll left", "Roll to the left.", FLY, {"@ROLL_LEFT"}, "VEH_FLY_ROLL_LR*-1", 0, true},
+    {"=ROLL_RIGHT", "Roll right", "Roll to the right.", FLY, {"@ROLL_RIGHT"}, "VEH_FLY_ROLL_LR", 0, true},
+    {"=YAW_LEFT", "Turn left", "Turns the nose to the left (rudder).", FLY, {"VEH_FLY_YAW_LEFT", "VEH_PLANE_YAW_LEFT"}, nullptr, 0, false},
+    {"=YAW_RIGHT", "Turn right", "Turns the nose to the right (rudder).", FLY, {"VEH_FLY_YAW_RIGHT", "VEH_PLANE_YAW_RIGHT"}, nullptr, 0, false},
+    {"=THROTTLE_UP", "Throttle up", "Climb in a helicopter, faster in a plane.", FLY, {"VEH_FLY_THROTTLE_UP", "VEH_PLANE_THROTTLE_UP"}, nullptr, 0, false},
+    {"=THROTTLE_DOWN", "Throttle down", "Sink in a helicopter, slower in a plane.", FLY, {"VEH_FLY_THROTTLE_DOWN", "VEH_PLANE_THROTTLE_DOWN"}, nullptr, 0, false},
+    {"=VEHICLE_AIM", "Aim", "Aim from the vehicle.", ANY, {"VEH_AIM", "VEH_CAR_AIM", "VEH_PASSENGER_AIM", "VEH_BOAT_AIM"}, nullptr, 4, false},
+    {"=VEHICLE_ATTACK", "Shoot", "Shoot from the vehicle.", ANY, {"VEH_ATTACK", "VEH_CAR_ATTACK", "VEH_PASSENGER_ATTACK", "VEH_BOAT_ATTACK"}, nullptr, 5, false}};
+// (the search finds "brake" too: the text says it)
+const Control* control(const string& name) { if (!name.empty() && name[0] == '=') for (auto& c : CONTROLS) if (name == c.name) return &c; return nullptr; }
+bool inGroup(const Control& c, const string& g) { return string(c.groups).find(" " + g + " ") != string::npos; }
 bool nativeGroup(const string& g) { return g == "phone" || g == "other"; }   // edits go straight to the [native] rows
 const GroupDef* def(const string& id) { for (auto& g : GROUPS) if (id == g.id) return &g; return nullptr; }
 string low(string s) { for (char& c : s) if (c >= 'A' && c <= 'Z') c += 32; return s; }
@@ -63,6 +98,7 @@ vector<string> splitWords(const string& q) {
 // 0..10 puts the everyday actions first. Everything else, including unnamed actions, is Advanced.
 int commonBucket(const string& raw) {
     const string a = core::upper(raw);
+    if (auto* c = control(a)) return c->rank;
     if (!core::findAction(a)) return -1;
     auto has = [&](const char* p) { return a.find(p) != string::npos; };
     if (startsWith(a, "MOVE_") || startsWith(a, "VEH_MOVE_")) return 0;
@@ -91,8 +127,29 @@ bool sameName(const string& a, const string& b) { return core::upper(a) == core:
 std::vector<std::string> ViceEditor::groupIds() { vector<string> v; for (auto& g : GROUPS) v.push_back(g.id); return v; }
 const GroupView* ViceEditor::currentGroup() const { for (auto& v : views) if (v.id == group) return &v; return nullptr; }
 std::string ViceEditor::currentGroupTitle() const { auto* g = currentGroup(); return g ? g->title : "Actions"; }
-std::string ViceEditor::actionLabel(const string& action) const { auto* a = core::findAction(core::upper(action)); return a ? string(a->label) : core::prettify(action); }
+static const std::map<string, const char*> NAMES = {
+#include "names.inc"
+};
+// What the lists of vehicles show: driving, and the few other things one does there. The rest is in the other lists.
+static bool forVehicle(const string& a, const string& g) {
+    static const std::set<string> also = {"CONTEXT", "NEXT_CAMERA", "SPECIAL_ABILITY", "LOOK_BEHIND", "HUD_QUICK_SELECT_AUDIO_SELECTION_NEXT", "HUD_QUICK_SELECT_AUDIO_SELECTION_PREV"};
+    if (a[0] == '=' || also.count(a)) return true;
+    if (!startsWith(a, "VEH")) return false;
+    auto has = [&](const char* p) { return a.find(p) != string::npos; };
+    const bool fly = g == "plane" || g == "heli";
+    if (has("WHEELCHAIR") || has("TRAIN_") || has("PUBLIC_TRANSPORT") || has("UNDOCK_FROM") || has("TRANSITION") || has("ABILITY_HOLD")) return false;
+    if ((has("BOAT") || has("DOCK")) && g != "boat") return false;
+    if (has("PUSHBIKE") && g != "bicycle") return false;
+    if ((has("_FLY_") || has("_PLANE_") || has("HELI") || has("RAPPEL") || has("PROJECTILE")) && !fly) return false;
+    if (fly && (has("BRAKE") || has("AUTODRIVE") || has("ASSIST") || a == "VEH_JUMP")) return false;
+    if ((has("_CAR_") || has("ROOF") || has("INDICATOR") || has("SLIM_JIM") || has("ARTICULATED") || has("HOOK") || has("DETACH") || has("SMASH")) && g != "car") return false;
+    return true;
+}
+std::string ViceEditor::actionLabel(const string& action) const { if (auto* c = control(core::upper(action))) return c->label; if (auto n = NAMES.find(core::upper(action)); n != NAMES.end()) return n->second;
+    if (startsWith(core::upper(action), "VEH")) { string l = core::prettify(action); if (startsWith(l, "Vehicle ")) l = core::upper(l.substr(8, 1)) + l.substr(9); return l; }
+    auto* a = core::findAction(core::upper(action)); return a ? string(a->label) : core::prettify(action); }
 std::string ViceEditor::actionDescription(const string& action) const {
+    if (auto* c = control(core::upper(action))) return c->what;
     auto* a = core::findAction(core::upper(action));
     if (a && a->purpose && *a->purpose) return a->purpose;
     if (a && a->context && *a->context && string(a->context) != "any") return string("Used in: ") + a->context + ".";
@@ -100,8 +157,38 @@ std::string ViceEditor::actionDescription(const string& action) const {
 }
 const char* ViceEditor::groupState(const string& g) const { (void)g; return nullptr; }
 int ViceEditor::commonRank(const string& action) { return commonBucket(action); }
+bool ViceEditor::partOfControl(const string& action) { for (auto& c : CONTROLS) for (auto& w : c.words) if (directAction(w) == core::upper(action)) return true; return false; }
 
+// The rows of a group with their keys: the controls first, then every raw action no control stands for.
 std::map<std::string, std::set<std::string>> ViceEditor::keysForGroup(const core::Doc& d, const string& g) const {
+    auto out = rawKeysForGroup(d, g); const GroupDef* gd = def(g); if (nativeGroup(g) || !gd) return out;
+    auto* st = core::state(gd->stateId); if (!st) return out;
+    core::Model m(d); std::map<string, std::set<string>> words;   // key -> the words on it, groups taken apart
+    for (auto& slot : core::stateView(m, *st).keys) if (!core::internalKey(slot.first))
+        for (auto& r : core::keyRows(m, slot.second)) for (auto& w : m.expand(r.words)) words[slot.first].insert(w);
+    const auto usual = rawKeysForGroup(original, g);
+    std::map<string, std::set<string>> rows; std::set<string> stickKeys, gone;
+    for (auto& c : CONTROLS) if (inGroup(c, g)) {
+        if (c.primary) {
+            for (auto& [k, on] : words) if (on.count(c.primary)) rows[c.name].insert(k), stickKeys.insert(k);
+            for (auto& w : m.expand(c.words)) if (!stick(directAction(w))) gone.insert(directAction(w));
+            continue;
+        }
+        vector<string> parts; for (auto& w : c.words) if (const string a = directAction(w); usual.count(a)) parts.push_back(a), out[a];
+        if (parts.empty()) continue;
+        for (auto& k : out[parts[0]]) { bool all = true; for (auto& a : parts) all = all && out[a].count(k); if (all) rows[c.name].insert(k); }
+        rows[c.name];   // also listed when no key has all of it
+        for (auto& a : parts) out.erase(a);
+    }
+    for (auto i = out.begin(); i != out.end();) {
+        const bool covered = std::all_of(i->second.begin(), i->second.end(), [&](const string& k) { return stickKeys.count(k) != 0; });
+        i = covered && (stick(i->first) || gone.count(i->first)) ? out.erase(i) : std::next(i);
+    }
+    for (auto& r : rows) out[r.first] = r.second;
+    if (string(ANY).find(" " + g + " ") != string::npos) for (auto i = out.begin(); i != out.end();) i = forVehicle(i->first, g) ? std::next(i) : out.erase(i);
+    return out;
+}
+std::map<std::string, std::set<std::string>> ViceEditor::rawKeysForGroup(const core::Doc& d, const string& g) const {
     std::map<string, std::set<string>> out;
     core::Model m(d);
     if (nativeGroup(g)) {
@@ -135,6 +222,7 @@ const std::set<std::string>& ViceEditor::otherActions() const {
     static const std::set<string> rest = [&] {
         std::set<string> shown, o; const core::Doc usual = Store::original();
         for (auto& g : GROUPS) if (string(g.id) != "other") for (auto& a : actionsForGroup(usual, g.id)) shown.insert(a);
+        for (auto& c : CONTROLS) for (auto& w : c.words) shown.insert(directAction(w));
         core::Model m(usual); for (auto& s : m.sections) for (auto& b : s.binds) for (auto& w : b.words) shown.insert(directAction(w));   // the radio menu and the like have sections of their own
         for (auto& a : core::ACTIONS) if (a.control == 1 && !stick(a.name) && !shown.count(a.name)) o.insert(a.name);
         return o;
@@ -297,7 +385,18 @@ bool ViceEditor::addActionRaw(const string& g, const string& key, const string& 
     string k = core::canonKey(key), a = core::upper(action); error.clear();
     if (k.empty()) { error = "The game doesn't know that key."; return false; }
     if (g.empty()) { error = "Pick a group first."; return false; }
-    auto ks = keysForGroup(d, g); auto it = ks.find(a);
+    if (auto* c = control(a)) {
+        const string old = d.text(); const GroupDef* gd = def(g); auto raw = rawKeysForGroup(d, g); const auto usual = rawKeysForGroup(original, g);
+        if (!gd || !core::state(gd->stateId)) { error = "This file has no section for this group."; return false; }
+        for (auto& w : c->words) {
+            if (!c->primary) { const string one = directAction(w); if (!usual.count(one) || raw[one].count(k)) continue; }
+            core::Edit e = core::addAction(d, gd->stateId, k, w); if (!e.error.empty()) { error = e.error; return false; }
+            d = e.doc;
+        }
+        if (d.text() == old) { error = keyText(k) + " already does " + actionLabel(a) + " here."; return false; }
+        return true;
+    }
+    auto ks = rawKeysForGroup(d, g); auto it = ks.find(a);
     if (it != ks.end() && it->second.count(k)) { error = keyText(k) + " already does " + actionLabel(a) + " here."; return false; }
     core::Doc old = d;
     if (nativeGroup(g)) {
@@ -363,6 +462,27 @@ bool ViceEditor::removeActionRaw(const string& g, const string& key, const strin
     string k = core::canonKey(key), a = core::upper(action);
     if (k.empty() || a.empty() || !def(g)) return false;
     string old = d.text();
+    if (auto* c = control(a)) {
+        if (!c->primary) { for (auto& w : c->words) removeActionRaw(g, k, directAction(w), d); return d.text() != old; }
+        for (int pass = 0; pass < 8; pass++) {
+            core::Model m(d); const core::Words parts = m.expand(c->words); bool changed = false;
+            for (auto& name : m.chain(def(g)->stateId)) if (auto* sec = m.section(name)) {
+                bool own = false;
+                for (auto& b : sec->binds) if (b.key == k) {
+                    own = true; vector<string> keep;
+                    for (auto& w : b.words) {
+                        core::Words ex = m.expand({w}); bool has = false; for (auto& x : ex) has = has || x == c->primary;
+                        const bool same = std::find(parts.begin(), parts.end(), w) != parts.end();
+                        if (!has && !same && !(c->sweep && stick(directAction(w)))) keep.push_back(w);
+                    }
+                    if (keep.size() != b.words.size()) { string v = join(keep); d.edit(b.idx, nullptr, &v); changed = true; break; }
+                }
+                if (changed || own) break;   // the first section that names the key is the one that counts
+            }
+            if (!changed) break;
+        }
+        return d.text() != old;
+    }
     auto removeFromNative = [&](const string& nativeKey) -> bool {
         core::Model m(d); vector<int> gone; bool hit = false;
         for (auto& n : m.native) if (n.key == nativeKey) {

@@ -689,8 +689,6 @@ mod game {
         /// plane.rs: the mouse is the plane's stick (`[mouse] plane_steer`, the look key not held);
         /// the last tick.
         plane: bool,
-        /// The brake was held at the last step (the left trigger with it).
-        brake: bool,
         plane_stick: crate::plane::Steer,
         plane_ms: u64,
         /// arcade.rs: which arcade shooting game is open, the mouse as its aim, the last
@@ -3356,19 +3354,6 @@ mod game {
                 virt.push(code);
             }
         }
-        // Brake and reverse are the left trigger. The brake actions alone only brake: the trigger itself is pressed as
-        // well, for whatever the game has on it outside its action table (as the weapon wheel has on LB).
-        let brake = in_vehicle && driver && !matches!(state, "heli" | "plane") && !pad_mode && !phone_here && !on_map && !minigame && !arcade && focus.is_some()
-            && k.cfg.keybind.iter().any(|(a, c)| matches!(a.as_str(), "VEH_BRAKE" | "VEH_CAR_BRAKE" | "VEH_BOAT_BRAKE") && (held.contains(c) || virt.contains(c)));
-        if brake {
-            lt = 1.0;
-        }
-        if brake != k.brake {
-            k.brake = brake;
-            let l = alloc::format!("BRAKE {} in {state}: left trigger {} (written {} times so far)", if brake { "pressed" } else { "let go" },
-                if k.installed.pad { "too" } else { "not hooked" }, hooks::LT_WRITES.load(Ordering::Relaxed));
-            k.log.line(&l);
-        }
         let door_eligible = focus.is_some() && !photo && !arcade && world && state == "foot" && !in_vehicle && !viewfinder
             && !pad_mode && !aim && !phone_here && !on_map && !minigame && !k.picker_open
             && !shop_tabs && !shop_accept && !pool_shot && !pool_ball && !pool_cue
@@ -4703,7 +4688,6 @@ mod game {
                 pool_ms: 0,
                 pool_watch_ms: 0,
                 plane: false,
-                brake: false,
                 plane_stick: Default::default(),
                 plane_ms: 0,
                 arcade: false,

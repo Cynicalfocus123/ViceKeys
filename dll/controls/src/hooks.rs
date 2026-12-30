@@ -715,13 +715,7 @@ unsafe fn trigger(device: *mut u8, axis: u32, raw: f32, dz: f32, limit: f32, add
     w(device, axis, if add > raw { add } else { raw }, dz, limit);
 }
 
-/// How often the left trigger was written while the mod held it (the log says whether the game takes it).
-pub static LT_WRITES: AtomicU32 = AtomicU32::new(0);
-
 unsafe extern "system" fn write_left_trigger(device: *mut u8, axis: u32, raw: f32, dz: f32, limit: f32) {
-    if f(&LT) > 0.0 {
-        LT_WRITES.fetch_add(1, Ordering::Relaxed);
-    }
     trigger(device, axis, raw, dz, limit, f(&LT));
 }
 

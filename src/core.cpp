@@ -191,7 +191,7 @@ string prettify(const string& word) {
         {"VEH_PLANE_THROTTLE_DOWN", "Plane slower"}, {"VEH_FLY_YAW_LEFT", "Turn nose left"}, {"VEH_FLY_YAW_RIGHT", "Turn nose right"}, {"VEH_FLY_ATTACK", "Fire"},
         {"VEH_PLANE_ATTACK", "Fire, plane"}, {"VEH_CAR_BOOST", "Nitro"}, {"VEH_HANDBRAKE", "Handbrake"}, {"VEH_HORN", "Horn"}, {"VEHICLE_MELEE", "Kick from vehicle"},
         {"NEXT_CAMERA", "Camera view"}, {"QUICK_THROW", "Quick throw"}, {"FRONTEND_ACCEPT", "Accept"}, {"FRONTEND_CANCEL", "Back"}, {"FRONTEND_PAUSE", "Pause menu"},
-        {"VEH_ACCELERATE", "Accelerate"}, {"VEH_BRAKE", "Brake / reverse"}, {"VEH_DUCK", "Duck in vehicle"}};
+        {"VEH_ACCELERATE", "Accelerate"}, {"VEH_BRAKE", "Reverse"}, {"VEH_DUCK", "Duck in vehicle"}};
     if (auto it = plain.find(upper(w)); it != plain.end()) return it->second;
     if (auto* a = findAction(w)) return a->label;
     if (byIndex(w)) return "Unnamed " + upper(w.substr(3));
@@ -570,7 +570,7 @@ std::vector<Issue> issues(const Model& m, const std::vector<View>& views) {
     auto acts = [&](const char* what, std::initializer_list<const char*> ps) {
         if (!any(find("car"), [&](const Control& x) { for (auto& w : x.words) for (auto* p : ps) if (starts(actionOf(w), p)) return true; return false; })) miss("car", what);
     };
-    acts("Accelerate", {"VEH_ACCELERATE"}); acts("Brake / reverse", {"VEH_BRAKE", "VEH_CAR_BRAKE"});
+    acts("Accelerate", {"VEH_ACCELERATE"}); acts("Reverse", {"VEH_BRAKE", "VEH_CAR_BRAKE"});
     return o;
 }
 

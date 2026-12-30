@@ -1,34 +1,34 @@
-> **Test version.** It has not been tried in the real game yet. Your saved keys and presets stay.
+> **Test version.** Not everything has been tried in the real game yet. Your saved keys and presets stay.
 
 ## What's Changed
 
 ### Fixes
 
-- **S should reverse** cars, motorbikes and boats after braking. S now presses the left trigger as well, as a controller does.
-- **Looking up and down** has the same speed as left and right. The mouse goes straight into the camera instead of acting like a stick.
-- **Aiming** follows the mouse directly too, and scopes turn slower the more they zoom.
-- **Stealing cars:** the mouse works in the lock minigames (slim jim, hotwire, snap gun).
+- **Walking works again** when the older window had taken a part of W or S away. ViceKeys mends your keys once when you open it, and keeps a backup.
+- **One name for one action.** Car, boat and bike now have one **Reverse**, one **Accelerate**, **Steer left** and **Steer right**. The confusing "Vehicle move up / down" and double brake entries are gone.
+- **One key for one action.** The horn is only on H, and Q and E switch the map tabs. A second key is there only when you add it.
+- The lists of cars, boats and aircraft show only what you do in them. Everything else is in the other lists.
+- Clear names, like **Horn**, **Headlights**, **Get out** and **Smash window**.
 
-### New
+### New in 0.12 and 0.13
 
 - The game part of ViceKeys is completely new. It is made for Darner.
-- Menus, map and phone: point and click with the mouse, drag the map, zoom and scroll with the wheel.
-- Trigger pressure (tap **Left Alt**) for the gym, the safe drill and revving.
-- Fishing, arcade games, pool, keypads and the photo studio have their own controls.
-- A controller works too: press a button on it, and any key brings the keyboard back.
-- **Up / down speed** on the Mouse settings page.
-- Search for **reverse** to find **Brake / reverse**.
+- The mouse goes straight into the camera, with its own **Up / down speed**.
+- The mouse works in the lock minigame when you steal a car, and in menus, the map and the phone.
+- Trigger pressure (tap **Left Alt**), fishing, arcade games, pool, keypads and controllers.
 
-### Good to know
+### Still being looked at
 
-- Set your mouse sensitivity again: the numbers feel different now. 8.0 is the normal speed.
-- To switch character, hold **Right arrow** and press **Q**.
-- You need ViceHook 0.37.0 or newer in Darner's `mods` folder.
+- Reversing with S in the real game.
+- The prompts near a car (break window, key cloner) do not always show.
 
 ## Install
 
-1. Close the game.
+1. Close the game and the ViceKeys window.
 2. Download `ViceKeys.zip` below, right-click it and choose **Extract All**.
-3. Double-click `Install.bat`, pick Darner and click **Install**.
+3. Double-click `Install.bat`, pick your launcher and click **Install**.
+4. Open **ViceKeys** once from the desktop, so that it can mend your keys.
+
+You need ViceHook 0.37.0 or newer in the launcher's `mods` folder.
 
 **You need your own legal copy of GTA 6.** ViceKeys contains no game files from Rockstar's GTA 6.

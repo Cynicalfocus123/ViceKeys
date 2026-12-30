@@ -83,6 +83,7 @@ public:
     bool chooseFolder(const std::filesystem::path& folder);
 
     // Keys view: every action on one key in one group.
+    static bool partOfControl(const std::string& action);       // a raw action that a row like "Reverse" stands for
     static int commonRank(const std::string& action);          // 0..10 common, -1 Advanced (also unnamed)
     const ActionView* findAction(const std::string& group, const std::string& action) const;
     std::vector<std::string> keyActions(const std::string& g, const std::string& key, const core::Doc& d) const;
@@ -134,7 +135,8 @@ private:
     int countChangedKeys(const core::Doc& before, const core::Doc& after, std::vector<std::string>* names) const;
     bool storePreset(const std::string& name, const std::string& text, bool markActive);
     bool removeKeyRaw(const std::string& g, const std::string& action, const std::string& key, core::Doc& d);
-    std::map<std::string, std::set<std::string>> keysForGroup(const core::Doc& d, const std::string& g) const;
+    std::map<std::string, std::set<std::string>> keysForGroup(const core::Doc& d, const std::string& g) const;       // the rows of the window
+    std::map<std::string, std::set<std::string>> rawKeysForGroup(const core::Doc& d, const std::string& g) const;    // the game's own actions
     std::set<std::string> actionsForGroup(const core::Doc& d, const std::string& g) const;
     const std::set<std::string>& otherActions() const;
     std::set<std::string> defaultActions(const std::string& g) const;
